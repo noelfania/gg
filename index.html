@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>マークダウンメモ帳</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#4f62e8">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="loading" class="loading" role="status" aria-label="読み込み中">
+    <span class="visually-hidden">読み込み中...</span>
+    <div class="loading-header" aria-hidden="true">
+      <i class="skeleton skeleton-brand"></i>
+      <div class="loading-actions">
+        <i class="skeleton skeleton-search"></i>
+        <i class="skeleton skeleton-icon"></i>
+      </div>
+    </div>
+    <div class="loading-tabs" aria-hidden="true">
+      <i class="skeleton skeleton-tab"></i>
+      <i class="skeleton skeleton-tab"></i>
+      <i class="skeleton skeleton-tab"></i>
+    </div>
+    <div class="loading-panel" aria-hidden="true">
+      <div class="loading-toolbar"><i class="skeleton skeleton-status"></i><i class="skeleton skeleton-button"></i></div>
+      <div class="loading-content">
+        <i class="skeleton skeleton-line skeleton-line-wide"></i>
+        <i class="skeleton skeleton-line"></i>
+        <i class="skeleton skeleton-line skeleton-line-medium"></i>
+        <i class="skeleton skeleton-line"></i>
+        <i class="skeleton skeleton-line skeleton-line-short"></i>
+      </div>
+    </div>
+  </div>
+
+  <form id="login" class="login" hidden>
+    <div class="login-card">
+      <div class="brand-mark" aria-hidden="true">m</div>
+      <h1>マークダウンメモ帳</h1>
+      <input id="login-password" type="password" placeholder="パスワード" aria-label="パスワード" autocomplete="current-password" required>
+      <button class="primary" type="submit">ログイン</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </div>
+  </form>
+
+  <main id="app" class="app" hidden>
+    <header class="header">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">m</span><span class="brand-name">mmm</span></div>
+      <button id="open-search" class="search-trigger" type="button" aria-label="メモを検索">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="m14 14 4 4"/></svg>
+        <span class="search-label">メモを検索</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <details class="menu account-menu">
+        <summary class="icon-button" aria-label="アカウント">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3.2"/><path d="M3.5 17c1.2-3 3.6-4.4 6.5-4.4s5.3 1.4 6.5 4.4"/></svg>
+        </summary>
+        <div class="menu-list">
+          <button id="open-password" type="button">パスワード変更</button>
+          <button id="logout" type="button">ログアウト</button>
+        </div>
+      </details>
+    </header>
+
+    <nav class="tabbar">
+      <div id="tabs" class="tabs" role="tablist">
+        <button id="karaoke-tab" class="tab karaoke-tab" type="button" role="tab" aria-selected="false"><span class="tab-icon" aria-hidden="true">🎤</span><span class="tab-label">노래방</span></button>
+        <span class="tab-separator" aria-hidden="true"></span>
+      </div>
+      <button id="add-tab" class="add-tab" type="button" aria-label="新しいメモ" title="新しいメモ">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>
+      </button>
+    </nav>
+
+    <section id="karaoke" class="panel karaoke" hidden>
+      <div class="toolbar">
+        <span id="karaoke-status" class="status"></span>
+        <button id="karaoke-edit" type="button" title="Ctrl+E">編集</button>
+        <button id="karaoke-save" class="primary" type="button" title="Ctrl+S / Esc">完了</button>
+      </div>
+      <textarea id="karaoke-source" aria-label="歌の検索リスト" placeholder="歌手名と曲名を1行ずつ入力してください&#10;&#10;## バラード&#10;아이유 밤편지&#10;성시경 거리에서&#10;&#10;## ダンス&#10;..." spellcheck="false"></textarea>
+      <div id="karaoke-links" class="karaoke-links" hidden></div>
+    </section>
+
+    <section id="note" class="panel" hidden>
+      <div class="toolbar">
+        <span id="status" class="status"></span>
+        <button id="edit" type="button" title="Ctrl+E">編集</button>
+        <button id="save" class="primary" type="button" title="Ctrl+S / Esc">完了</button>
+        <details class="menu note-menu">
+          <summary class="icon-button" aria-label="その他の操作">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4.5" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="15.5" cy="10" r="1.4"/></svg>
+          </summary>
+          <div class="menu-list">
+            <button id="download" type="button">.md をダウンロード</button>
+            <button id="delete" class="danger-text" type="button">削除</button>
+          </div>
+        </details>
+      </div>
+      <div id="editor" class="editor">
+        <textarea id="source" aria-label="マークダウン入力" placeholder="マークダウンを入力してください" spellcheck="false"></textarea>
+        <div id="divider" class="divider" role="separator" aria-orientation="vertical" aria-label="領域サイズの調整" tabindex="0"></div>
+        <article id="preview" class="markdown"></article>
+      </div>
+      <article id="viewer" class="markdown viewer"></article>
+    </section>
+
+    <section id="empty" class="panel empty" hidden>
+      <p>メモがありません。</p>
+      <button id="empty-add" class="primary" type="button">新しいメモ</button>
+    </section>
+
+    <footer class="footer">
+      <a href="https://github.com/noelfania/mmm" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+    </footer>
+  </main>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <dialog id="search-dialog" class="search-dialog" aria-label="メモを検索">
+    <div class="search-box">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="m14 14 4 4"/></svg>
+      <input id="search-input" type="search" placeholder="メモを検索..." aria-label="検索語" autocomplete="off" role="combobox" aria-controls="search-results" aria-expanded="true">
+    </div>
+    <ul id="search-results" class="search-results" role="listbox"></ul>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="confirm-dialog">
+    <form method="dialog">
+      <p id="confirm-message"></p>
+      <div class="dialog-actions">
+        <button value="cancel" type="submit">キャンセル</button>
+        <button id="confirm-ok" value="ok" type="submit">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="password-dialog">
+    <form id="password-form">
+      <h2>パスワード変更</h2>
+      <label>現在のパスワード
+        <input id="current-password" type="password" autocomplete="current-password" required>
+      </label>
+      <label>新しいパスワード（4文字以上）
+        <input id="new-password" type="password" minlength="4" autocomplete="new-password" required>
+      </label>
+      <label>新しいパスワード（確認）
+        <input id="confirm-password" type="password" minlength="4" autocomplete="new-password" required>
+      </label>
+      <p id="password-error" class="error" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="password-cancel" type="button">キャンセル</button>
+        <button class="primary" type="submit">変更</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
