@@ -414,9 +414,6 @@ dialog {
   box-shadow: var(--shadow-lg);
 }
 dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); }
-#password-form { display: grid; gap: 12px; }
-#password-form h2 { margin: 0 0 4px; font-size: 18px; }
-#password-form label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .confirm-dialog p { margin: 0 0 16px; white-space: pre-wrap; }
 

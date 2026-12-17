@@ -1,4 +1,4 @@
-const { supabaseUrl, supabaseKey, ownerEmail, passwordPrefix } = window.MEMO_CONFIG;
+const { supabaseUrl, supabaseKey } = window.MEMO_CONFIG;
 const db = window.supabase.createClient(supabaseUrl, supabaseKey);
 
 const $ = (id) => document.getElementById(id);
@@ -840,11 +840,14 @@ $('search-dialog').addEventListener('click', (event) => {
 });
 
 /* 認証 */
-function signIn(password) {
-  return db.auth.signInWithPassword({ email: ownerEmail, password: passwordPrefix + password });
+// 画面上の判定は案内用。実際のデータ保護は DB の RLS（is_allowed()）で行う。
+async function isAllowed() {
+  const { data, error } = await db.rpc('is_allowed');
+  if (error) throw error;
+  return data === true;
 }
 
-function showLogin() {
+function showLogin(message = '') {
   tabs = [];
   activeKey = null;
   karaokeActive = false;
@@ -852,8 +855,16 @@ function showLogin() {
   $('loading').hidden = true;
   $('app').hidden = true;
   $('login').hidden = false;
-  $('login-password').value = '';
-  $('login-password').focus();
+  $('login-error').textContent = message;
+}
+
+async function enter() {
+  if (!(await isAllowed())) {
+    await db.auth.signOut();
+    showLogin('このアカウントには利用権限がありません。');
+    return;
+  }
+  await showApp();
 }
 
 async function showApp() {
@@ -874,12 +885,11 @@ async function showApp() {
 $('login').addEventListener('submit', async (event) => {
   event.preventDefault();
   $('login-error').textContent = '';
-  const { error } = await signIn($('login-password').value);
-  if (error) {
-    $('login-error').textContent = error.status === 400 ? 'パスワードが違います。' : `ログインできませんでした: ${error.message}`;
-    return;
-  }
-  await showApp();
+  const { error } = await db.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: location.origin + location.pathname },
+  });
+  if (error) $('login-error').textContent = `ログインできませんでした: ${error.message}`;
 });
 
 $('logout').addEventListener('click', async () => {
@@ -887,38 +897,6 @@ $('logout').addEventListener('click', async () => {
   if (hasUnsaved() && !(await confirmDialog('サーバーに保存されていない変更があります。ログアウトしますか？\n（変更はこのブラウザに一時保存されています）', { ok: 'ログアウト', danger: true }))) return;
   await db.auth.signOut();
   showLogin();
-});
-
-$('open-password').addEventListener('click', () => {
-  closeMenus();
-  $('password-form').reset();
-  $('password-error').textContent = '';
-  $('password-dialog').showModal();
-});
-
-$('password-cancel').addEventListener('click', () => $('password-dialog').close());
-
-$('password-form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const next = $('new-password').value;
-  if (next !== $('confirm-password').value) {
-    $('password-error').textContent = '新しいパスワードが一致しません。';
-    return;
-  }
-
-  const verified = await signIn($('current-password').value);
-  if (verified.error) {
-    $('password-error').textContent = '現在のパスワードが違います。';
-    return;
-  }
-
-  const { error } = await db.auth.updateUser({ password: passwordPrefix + next });
-  if (error) {
-    $('password-error').textContent = `変更できませんでした: ${error.message}`;
-    return;
-  }
-  $('password-dialog').close();
-  toast('パスワードを変更しました。');
 });
 
 /* エディタ */
@@ -1018,10 +996,21 @@ async function start() {
   const saved = parseFloat(load(SPLIT_KEY));
   if (saved) setSplit(saved, false);
 
+  // OAuth から戻ったときのエラー（?error=...）を表示し、URL から消す
+  const params = new URLSearchParams(location.search);
+  const authError = params.get('error_code') || params.get('error');
+  if (authError) {
+    history.replaceState(null, '', location.pathname);
+    showLogin(authError === 'signup_disabled'
+      ? 'このアカウントには利用権限がありません。'
+      : `ログインできませんでした: ${params.get('error_description') || authError}`);
+    return;
+  }
+
   try {
     const { data, error } = await db.auth.getSession();
     if (error) throw error;
-    if (data.session) await showApp();
+    if (data.session) await enter();
     else showLogin();
   } catch (error) {
     $('loading').hidden = true;

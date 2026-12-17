@@ -39,8 +39,7 @@
     <div class="login-card">
       <div class="brand-mark" aria-hidden="true">m</div>
       <h1>マークダウンメモ帳</h1>
-      <input id="login-password" type="password" placeholder="パスワード" aria-label="パスワード" autocomplete="current-password" required>
-      <button class="primary" type="submit">ログイン</button>
+      <button class="primary" type="submit">Google でログイン</button>
       <p id="login-error" class="error" role="alert"></p>
     </div>
   </form>
@@ -58,7 +57,6 @@
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3.2"/><path d="M3.5 17c1.2-3 3.6-4.4 6.5-4.4s5.3 1.4 6.5 4.4"/></svg>
         </summary>
         <div class="menu-list">
-          <button id="open-password" type="button">パスワード変更</button>
           <button id="logout" type="button">ログアウト</button>
         </div>
       </details>
@@ -133,26 +131,6 @@
       <div class="dialog-actions">
         <button value="cancel" type="submit">キャンセル</button>
         <button id="confirm-ok" value="ok" type="submit">OK</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="password-dialog">
-    <form id="password-form">
-      <h2>パスワード変更</h2>
-      <label>現在のパスワード
-        <input id="current-password" type="password" autocomplete="current-password" required>
-      </label>
-      <label>新しいパスワード（4文字以上）
-        <input id="new-password" type="password" minlength="4" autocomplete="new-password" required>
-      </label>
-      <label>新しいパスワード（確認）
-        <input id="confirm-password" type="password" minlength="4" autocomplete="new-password" required>
-      </label>
-      <p id="password-error" class="error" role="alert"></p>
-      <div class="dialog-actions">
-        <button id="password-cancel" type="button">キャンセル</button>
-        <button class="primary" type="submit">変更</button>
       </div>
     </form>
   </dialog>
