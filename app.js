@@ -17,7 +17,8 @@ let activeKey = null;
 let karaokeActive = false;
 let karaoke = newDoc({ draftId: KARAOKE_DRAFT });
 
-marked.setOptions({ gfm: true, breaks: true });
+// 改行は標準（CommonMark）に合わせる。Enter 1回だけでは改行しない
+marked.setOptions({ gfm: true, breaks: false });
 
 /* ドキュメント（メモ・노래방共通） */
 function newDoc(fields = {}) {
@@ -233,10 +234,13 @@ function renderNote() {
   $('edit').hidden = editing;
   $('editor').hidden = !editing;
   $('viewer').hidden = editing;
+  $('guide').hidden = !editing;
 
   if (editing) {
     if ($('source').value !== tab.content) $('source').value = tab.content;
     $('preview').innerHTML = renderMarkdown(tab.content);
+    renderLines();
+    updateGuide();
   } else {
     renderViewer(tab);
   }
@@ -711,6 +715,119 @@ $('source').addEventListener('keydown', (event) => {
   }
 });
 
+/* 行番号：入力欄の後ろに同じ文字を透明で重ね、折り返しても位置をそろえる */
+let shownLines = [];
+
+function renderLines() {
+  const box = $('source-lines');
+  const next = $('source').value.split('\n');
+  const prev = shownLines;
+  const shorter = Math.min(prev.length, next.length);
+  let head = 0;
+  while (head < shorter && prev[head] === next[head]) head++;
+  let tail = 0;
+  while (tail < shorter - head && prev[prev.length - 1 - tail] === next[next.length - 1 - tail]) tail++;
+
+  const rows = [...box.children].slice(head, prev.length - tail);
+  const after = box.children[prev.length - tail] || null;
+  const added = document.createDocumentFragment();
+  next.slice(head, next.length - tail).forEach((line, index) => {
+    const row = rows[index] || document.createElement('div');
+    row.textContent = line || '\u200b'; // 空行にも1行分の高さを持たせる
+    if (!rows[index]) added.append(row);
+  });
+  rows.slice(next.length - tail - head).forEach((row) => row.remove());
+  box.insertBefore(added, after);
+  shownLines = next;
+  syncLines();
+}
+
+function syncLines() {
+  $('source-lines').style.width = `${$('source').clientWidth}px`; // スクロールバーの分を除く
+  $('source-lines').style.transform = `translateY(${-$('source').scrollTop}px)`;
+}
+
+function markLines(issues, current) {
+  const rows = $('source-lines').children;
+  $('source-lines').querySelectorAll('.has-issue').forEach((row) => row.classList.remove('has-issue', 'is-current'));
+  for (const issue of issues) {
+    for (let line = issue.line; line <= (issue.endLine ?? issue.line); line++) {
+      rows[line]?.classList.add('has-issue');
+      if (issue === current) rows[line]?.classList.add('is-current');
+    }
+  }
+}
+
+function goToLine(line) {
+  const source = $('source');
+  const row = $('source-lines').children[line];
+  if (!row) return;
+  const end = shownLines.slice(0, line + 1).join('\n').length;
+  source.focus();
+  source.setSelectionRange(end, end);
+  const top = row.offsetTop;
+  if (top < source.scrollTop || top + row.offsetHeight > source.scrollTop + source.clientHeight) {
+    source.scrollTop = top - source.clientHeight / 3;
+  }
+}
+
+$('source').addEventListener('input', renderLines);
+$('source').addEventListener('scroll', syncLines);
+new ResizeObserver(syncLines).observe($('source'));
+
+/* 入力ガイド（判定は guide.js） */
+const GUIDE_DELAY = 200;
+let guideTimer = null;
+let composing = false;
+let guideIssue = null;
+
+function updateGuide() {
+  clearTimeout(guideTimer);
+  if (composing || $('guide').hidden) return;
+  const { issues, current, message } = MarkdownGuide.describe($('source').value, $('source').selectionStart);
+  guideIssue = current;
+  $('guide').textContent = message;
+  $('guide').title = message;
+  $('guide').disabled = !current;
+  $('guide').classList.toggle('is-warning', Boolean(current));
+  markLines(issues, current);
+}
+
+function scheduleGuide() {
+  clearTimeout(guideTimer);
+  guideTimer = setTimeout(updateGuide, GUIDE_DELAY);
+}
+
+$('guide').addEventListener('click', () => {
+  if (guideIssue) goToLine(guideIssue.line);
+});
+$('source').addEventListener('input', scheduleGuide);
+$('source').addEventListener('compositionstart', () => { composing = true; });
+$('source').addEventListener('compositionend', () => {
+  composing = false;
+  scheduleGuide();
+});
+document.addEventListener('selectionchange', () => {
+  if (document.activeElement === $('source')) scheduleGuide();
+});
+
+/* 記法一覧 */
+function toggleCheatsheet() {
+  const dialog = $('cheatsheet');
+  if (dialog.open) {
+    dialog.close();
+    return;
+  }
+  if (document.querySelector('dialog[open]')) return;
+  closeMenus();
+  dialog.showModal();
+}
+
+$('cheatsheet-close').addEventListener('click', toggleCheatsheet);
+$('cheatsheet').addEventListener('click', (event) => {
+  if (event.target === $('cheatsheet')) $('cheatsheet').close();
+});
+
 /* 検索 */
 let searchItems = [];
 let searchIndex = 0;
@@ -936,8 +1053,15 @@ document.addEventListener('click', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
-  if ($('app').hidden || event.isComposing || document.querySelector('dialog[open]')) return;
+  if ($('app').hidden || event.isComposing) return;
   const mod = event.ctrlKey || event.metaKey;
+  // 配列によって「/」の位置が違うので、文字と物理キーの両方を見る
+  if (mod && !event.altKey && (event.key === '/' || (event.code === 'Slash' && !event.shiftKey))) {
+    event.preventDefault();
+    if (!event.repeat) toggleCheatsheet();
+    return;
+  }
+  if (document.querySelector('dialog[open]')) return;
   const key = event.key.toLowerCase();
   if (mod && key === 's') {
     event.preventDefault();

@@ -309,6 +309,22 @@ textarea::placeholder { color: var(--muted); opacity: .7; }
 .editor.dragging { user-select: none; }
 #preview { background: var(--bg); }
 
+/* 行番号（#source と文字の位置をそろえるため、フォントと余白は同じ値にする） */
+.source-wrap { --line-gutter: 52px; --source-pad: 24px; position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--surface); }
+#source { position: relative; display: block; padding-left: var(--line-gutter); padding-right: var(--source-pad); background: transparent; }
+.source-lines { position: absolute; top: 0; left: 0; padding: 20px 0; color: transparent; font: 14px/1.75 var(--mono); tab-size: 2; counter-reset: line; pointer-events: none; user-select: none; }
+.source-lines > div { position: relative; padding: 0 var(--source-pad) 0 var(--line-gutter); counter-increment: line; overflow-wrap: break-word; white-space: pre-wrap; }
+.source-lines > div::before { content: counter(line); position: absolute; top: 0; left: 0; width: calc(var(--line-gutter) - 14px); color: var(--muted); font-size: 12px; line-height: 24.5px; text-align: right; opacity: .7; }
+.source-lines > .has-issue { background: color-mix(in srgb, var(--mark) 40%, transparent); }
+.source-lines > .is-current { background: var(--mark); box-shadow: inset 4px 0 #e0a100; }
+.source-lines > .has-issue::before { color: var(--text); font-weight: 700; opacity: 1; }
+
+.guide { display: block; flex: none; width: 100%; height: auto; padding: 6px 16px; border: 0; border-top: 1px solid var(--line); border-radius: 0; overflow: hidden; color: var(--muted); font-size: 13px; text-align: left; text-overflow: ellipsis; }
+.guide:disabled { opacity: 1; background: var(--surface); }
+.guide.is-warning, .guide.is-warning:hover { color: var(--text); background: var(--mark); }
+.guide.is-warning:hover { text-decoration: underline; }
+.guide:focus-visible { outline-offset: -2px; }
+
 /* マークダウン */
 .markdown { min-width: 0; padding: 20px 28px; overflow: auto; overflow-wrap: anywhere; line-height: 1.75; }
 .viewer { flex: 1; }
@@ -429,6 +445,21 @@ dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); 
 .search-results mark { border-radius: 3px; background: var(--mark); color: inherit; }
 .search-results .none { color: var(--muted); cursor: default; text-align: center; }
 
+.cheatsheet { width: min(680px, 100% - 32px); max-height: min(760px, 100% - 48px); padding: 0; overflow: hidden; }
+.cheatsheet[open] { display: flex; flex-direction: column; }
+.cheatsheet-head { display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--line); }
+.cheatsheet-head h2 { margin: 0; font-size: 16px; }
+.cheatsheet-head button { margin-left: auto; }
+.cheatsheet-body { min-height: 0; padding: 4px 20px 20px; overflow: auto; outline: 0; }
+.cheatsheet h3 { margin: 16px 0 6px; font-size: 14px; }
+.cheatsheet h3 span { margin-left: 6px; color: var(--muted); font-size: 12px; font-weight: 400; }
+.cheatsheet table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; }
+.cheatsheet td { padding: 8px 12px 8px 0; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.cheatsheet pre { margin: 0; font: 13px/1.6 var(--mono); white-space: pre-wrap; }
+.cheatsheet td code { padding: .1em .35em; border-radius: 4px; background: var(--surface-2); font: .9em var(--mono); }
+/* 入力する文字のまま見せる */
+.cheatsheet pre, .cheatsheet td code { font-variant-ligatures: none; }
+
 @media (max-width: 640px) {
   :root { --gutter: 12px; }
   .header { height: 52px; }
@@ -436,8 +467,12 @@ dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); 
   .search-trigger .search-label, .search-trigger kbd { display: none; }
   .editor { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
   .divider { display: none; }
+  .guide { white-space: normal; }
   #preview { border-top: 1px solid var(--line); }
   textarea, .markdown { padding: 16px; }
+  .source-wrap { --line-gutter: 40px; --source-pad: 16px; }
+  .source-lines { padding: 16px 0; }
+  .source-lines > div::before { width: calc(var(--line-gutter) - 10px); }
   .karaoke-links { padding-top: 4px; padding-bottom: 16px; }
   .song-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .toasts { right: 12px; left: 12px; bottom: 12px; justify-items: stretch; }

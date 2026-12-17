@@ -98,10 +98,14 @@
         </details>
       </div>
       <div id="editor" class="editor">
-        <textarea id="source" aria-label="マークダウン入力" placeholder="マークダウンを入力してください" spellcheck="false"></textarea>
+        <div class="source-wrap">
+          <div id="source-lines" class="source-lines" aria-hidden="true"></div>
+          <textarea id="source" aria-label="マークダウン入力" placeholder="マークダウンを入力してください" spellcheck="false"></textarea>
+        </div>
         <div id="divider" class="divider" role="separator" aria-orientation="vertical" aria-label="領域サイズの調整" tabindex="0"></div>
         <article id="preview" class="markdown"></article>
       </div>
+      <button id="guide" class="guide" type="button" hidden></button>
       <article id="viewer" class="markdown viewer"></article>
     </section>
 
@@ -125,6 +129,69 @@
     <ul id="search-results" class="search-results" role="listbox"></ul>
   </dialog>
 
+  <dialog id="cheatsheet" class="cheatsheet" aria-labelledby="cheatsheet-title">
+    <div class="cheatsheet-head">
+      <h2 id="cheatsheet-title">マークダウン記法一覧</h2>
+      <kbd>Ctrl /</kbd>
+      <button id="cheatsheet-close" type="button">閉じる</button>
+    </div>
+    <div class="cheatsheet-body" tabindex="0" autofocus>
+      <section>
+        <h3>基本の記法 <span>どこでも使える（CommonMark）</span></h3>
+        <table>
+          <thead class="visually-hidden"><tr><th scope="col">記法</th><th scope="col">説明</th></tr></thead>
+          <tbody>
+          <tr><td><pre># 見出し1
+## 見出し2
+### 見出し3</pre></td><td>見出し（# は6つまで）。# の後に半角スペース</td></tr>
+          <tr><td><pre>**太字**</pre></td><td><strong>太字</strong></td></tr>
+          <tr><td><pre>*斜体*</pre></td><td><em>斜体</em></td></tr>
+          <tr><td><pre>- 項目
+- 項目</pre></td><td>箇条書き。<code>*</code> や <code>+</code> でも可</td></tr>
+          <tr><td><pre>1. 項目
+2. 項目</pre></td><td>番号付きリスト</td></tr>
+          <tr><td><pre>- 親
+  - 子
+
+1. 親
+   - 子</pre></td><td>入れ子。親の文字の位置まで字下げ（<code>-</code> は2つ、<code>1.</code> は3つ）</td></tr>
+          <tr><td><pre>&gt; 引用</pre></td><td>引用</td></tr>
+          <tr><td><pre>`コード`</pre></td><td>文中のコード</td></tr>
+          <tr><td><pre>```
+コード
+```</pre></td><td>コードブロック。<code>~~~</code> でも可</td></tr>
+          <tr><td><pre>[表示名](https://example.com)</pre></td><td>リンク</td></tr>
+          <tr><td><pre>![説明](画像のURL)</pre></td><td>画像</td></tr>
+          <tr><td><pre>---</pre></td><td>区切り線。前後に空行を入れる</td></tr>
+          <tr><td><pre>1行目␣␣
+2行目</pre></td><td>改行。行末に半角スペース2つ（␣ は半角スペース）</td></tr>
+          <tr><td><pre>1行目\
+2行目</pre></td><td>改行。行末に <code>\</code> でも可</td></tr>
+          <tr><td><pre>段落1
+
+段落2</pre></td><td>段落を分ける。空行を入れる</td></tr>
+          <tr><td><pre>\*そのまま\*</pre></td><td>記号を文字として表示</td></tr>
+          </tbody>
+        </table>
+      </section>
+      <section>
+        <h3>拡張の記法 <span>一部の環境のみ（GFM）</span></h3>
+        <table>
+          <thead class="visually-hidden"><tr><th scope="col">記法</th><th scope="col">説明</th></tr></thead>
+          <tbody>
+          <tr><td><pre>| 列1 | 列2 |
+|---|---|
+| A | B |</pre></td><td>表</td></tr>
+          <tr><td><pre>- [ ] 未完了
+- [x] 完了</pre></td><td>チェックリスト</td></tr>
+          <tr><td><pre>~~取り消し~~</pre></td><td><del>取り消し</del></td></tr>
+          <tr><td><pre>https://example.com</pre></td><td>URL をそのまま書くとリンクになる</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+  </dialog>
+
   <dialog id="confirm-dialog" class="confirm-dialog">
     <form method="dialog">
       <p id="confirm-message"></p>
@@ -139,6 +206,7 @@
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
   <script src="config.js"></script>
+  <script src="guide.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
