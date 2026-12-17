@@ -114,8 +114,6 @@ window.MarkdownGuide = (() => {
   }
 
   function hintFor(row, line) {
-    // 字下げは1回で半角2つ。番号付きは3つ以上ないと下の階層にならない
-    if (row.kind === 'list' && /^[\s>]*\d/.test(line)) return '番号付きリスト：Tab 2回で下の階層、Shift+Tab で戻す、空の項目で Enter を押すと終了';
     if (row.kind === 'list') return 'リスト：Tab で下の階層、Shift+Tab で戻す、空の項目で Enter を押すと終了';
     if (row.kind === 'heading') return '見出し：# の数（1〜6）で大きさが変わります';
     if (row.kind === 'code') return 'コードブロック：中の記法は変換されず、そのまま表示されます';
@@ -139,5 +137,53 @@ window.MarkdownGuide = (() => {
     return { issues, current: null, message: hintFor(parsed.rows[current], parsed.lines[current]) };
   }
 
-  return { parse, findIssues, describe };
+  // リスト項目の行を分解する。offset は項目の文字が始まる位置（子の項目はここまで字下げする）
+  function readItem(line) {
+    const { depth, body } = splitQuote(line);
+    const quote = line.slice(0, line.length - body.length);
+    const space = body.match(/^\s*/)[0];
+    const indent = space.replace(/\t/g, '    ').length;
+    const rest = body.slice(space.length);
+    const [, marker, number, gap] = rest.match(/^((?:[-*+]|(\d{1,9})[.)]))(\s*)/) || [];
+    const offset = marker ? indent + marker.length + (gap.length > 4 ? 1 : gap.length || 1) : indent;
+    return { depth, quote, indent, rest, number, offset };
+  }
+
+  // from〜to 行のリスト項目を1階層動かした行を返す。リストでなければ null、動かせなければ元のまま
+  function shiftItems(text, from, to, outdent) {
+    const { lines, rows } = parse(text);
+    const first = readItem(lines[from]);
+    if (rows[from].kind !== 'list') return null;
+    const selected = lines.slice(from, to + 1);
+
+    // 上にある同じリストの項目を、近い順に見る
+    const above = [];
+    for (let i = from - 1; i >= 0 && rows[i].depth === first.depth; i--) {
+      const item = readItem(lines[i]);
+      if (rows[i].kind === 'list') above.push(item);
+      else if (rows[i].kind !== 'blank' && !item.indent && (rows[i].kind !== 'text' || rows[i - 1]?.kind === 'blank')) break;
+    }
+
+    const base = outdent
+      ? above.find((item) => item.indent < first.indent)
+      : above.find((item) => item.indent <= first.indent);
+    const target = outdent ? base?.indent ?? 0 : base?.offset ?? first.indent;
+    const delta = target - first.indent;
+    if (outdent ? delta >= 0 : delta <= 0) return selected;
+
+    // 移動先の兄弟に番号を続ける。兄弟がいなければ 1 から（1 以外は段落の続きと見なされる環境がある）
+    const parentAt = above.findIndex((item) => item.indent < target);
+    const siblings = parentAt < 0 ? above : above.slice(0, parentAt);
+    const sibling = siblings.find((item) => item.indent === target);
+    let number = sibling?.number ? Number(sibling.number) + 1 : 1;
+
+    return selected.map((line, index) => {
+      const { quote, indent, rest, number: own } = readItem(line);
+      if (!rest) return line;
+      const renumber = own && indent === first.indent && rows[from + index].kind === 'list';
+      return quote + ' '.repeat(Math.max(0, indent + delta)) + (renumber ? rest.replace(/^\d+/, String(number++)) : rest);
+    });
+  }
+
+  return { parse, findIssues, describe, shiftItems };
 })();

@@ -4,6 +4,7 @@ const db = window.supabase.createClient(supabaseUrl, supabaseKey);
 const $ = (id) => document.getElementById(id);
 const SPLIT_KEY = 'memo.split';
 const LAST_KEY = 'memo.last';
+const HANGUL_KEY = 'memo.hangul';
 const DRAFT_PREFIX = 'memo.draft.';
 const KARAOKE_DRAFT = 'karaoke';
 const AUTOSAVE_DELAY = 1500;
@@ -368,6 +369,7 @@ function render() {
   renderTabs();
   renderNote();
   renderKaraoke();
+  renderHangul();
   renderStatus();
 }
 
@@ -646,18 +648,20 @@ function inCodeFence(value, index) {
 function indentLines(textarea, outdent) {
   const { value, selectionStart: start, selectionEnd: end } = textarea;
   const multi = value.slice(start, end).includes('\n');
-  const [lineStart, lineEnd] = lineBounds(value, start);
-  const isList = Boolean(value.slice(lineStart, lineEnd).match(LIST_RE)[3]);
+  const lineStart = lineBounds(value, start)[0];
+  const blockEnd = lineBounds(value, end > start && value[end - 1] === '\n' ? end - 1 : end)[1];
+  const block = value.slice(lineStart, blockEnd);
+  const lines = block.split('\n');
+  const from = value.slice(0, lineStart).split('\n').length - 1;
 
-  if (!outdent && !multi && !isList) {
+  // リストは標準に合わせ、親の項目の文字の位置まで字下げする
+  const items = MarkdownGuide.shiftItems(value, from, from + lines.length - 1, outdent);
+  if (!items && !outdent && !multi) {
     replaceText(textarea, start, end, '  ');
     return;
   }
 
-  const blockEnd = lineBounds(value, end > start && value[end - 1] === '\n' ? end - 1 : end)[1];
-  const block = value.slice(lineStart, blockEnd);
-  const lines = block.split('\n');
-  const changed = lines.map((line) => (outdent ? line.replace(/^( {1,2}|\t)/, '') : `  ${line}`));
+  const changed = items || lines.map((line) => (outdent ? line.replace(/^( {1,2}|\t)/, '') : `  ${line}`));
   const replaced = changed.join('\n');
   if (replaced === block) return;
 
@@ -826,6 +830,82 @@ function toggleCheatsheet() {
 $('cheatsheet-close').addEventListener('click', toggleCheatsheet);
 $('cheatsheet').addEventListener('click', (event) => {
   if (event.target === $('cheatsheet')) $('cheatsheet').close();
+});
+
+/* ハングル入力（組み立ては hangul.js） */
+let hangulOn = load(HANGUL_KEY) === '1';
+let composition = null; // { textarea, start, text, composer }
+
+function renderHangul() {
+  const label = `ハングル入力：${hangulOn ? 'オン' : 'オフ'}（F1 で切り替え）`;
+  document.querySelectorAll('.hangul-toggle').forEach((button) => {
+    button.hidden = activeDoc()?.mode !== 'edit';
+    button.textContent = hangulOn ? 'ㅎ' : 'A';
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.setAttribute('aria-pressed', String(hangulOn));
+  });
+}
+
+function toggleHangul() {
+  if (activeDoc()?.mode !== 'edit') return;
+  composition = null;
+  hangulOn = !hangulOn;
+  store(HANGUL_KEY, hangulOn ? '1' : null);
+  renderHangul();
+}
+
+// 組み立て中の文字がカーソルの直前にそのまま残っているときだけ続ける（クリックや元に戻す操作の後は新しく始める）
+function currentComposition(textarea) {
+  if (composition?.textarea !== textarea) return null;
+  const { start, text } = composition;
+  const end = start + text.length;
+  const intact = textarea.selectionStart === end && textarea.selectionEnd === end && textarea.value.slice(start, end) === text;
+  return intact ? composition : null;
+}
+
+function typeHangul(event) {
+  // OS の IME が処理するキーには触れない
+  if (!hangulOn || event.isComposing || event.keyCode === 229) return;
+  if (['Shift', 'CapsLock'].includes(event.key)) return;
+
+  const textarea = event.target;
+  const active = currentComposition(textarea);
+  const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
+  composition = null;
+
+  if (plain && active && event.key === 'Backspace') {
+    event.preventDefault();
+    const text = active.composer.back();
+    replaceText(textarea, active.start, active.start + active.text.length, text);
+    if (text) composition = { ...active, text };
+    return;
+  }
+
+  const key = plain && Hangul.keyFromCode(event.code, event.shiftKey);
+  if (!key) return;
+  event.preventDefault();
+  const composer = active?.composer || new Hangul.Composer();
+  const start = active ? active.start : textarea.selectionStart;
+  const end = active ? start + active.text.length : textarea.selectionEnd;
+  const { committed, composing: text } = composer.feed(key);
+  replaceText(textarea, start, end, committed + text);
+  composition = { textarea, start: start + committed.length, text, composer };
+}
+
+for (const textarea of [$('source'), $('karaoke-source')]) {
+  textarea.addEventListener('keydown', typeHangul);
+  textarea.addEventListener('pointerdown', () => { composition = null; });
+  textarea.addEventListener('blur', () => { composition = null; });
+  textarea.addEventListener('input', (event) => {
+    // 元に戻すと直前の文字が選択されたままになり、続けて打つと消えてしまうので選択を解除する
+    if (hangulOn && event.inputType?.startsWith('history')) textarea.setSelectionRange(textarea.selectionEnd, textarea.selectionEnd);
+  });
+}
+document.querySelectorAll('.hangul-toggle').forEach((button) => {
+  button.addEventListener('pointerdown', (event) => event.preventDefault());
+  button.addEventListener('mousedown', (event) => event.preventDefault()); // 入力欄のフォーカスを保つ
+  button.addEventListener('click', toggleHangul);
 });
 
 /* 検索 */
@@ -1059,6 +1139,11 @@ document.addEventListener('keydown', (event) => {
   if (mod && !event.altKey && (event.key === '/' || (event.code === 'Slash' && !event.shiftKey))) {
     event.preventDefault();
     if (!event.repeat) toggleCheatsheet();
+    return;
+  }
+  if (event.key === 'F1') {
+    event.preventDefault(); // ブラウザのヘルプを開かない
+    if (!event.repeat && !document.querySelector('dialog[open]')) toggleHangul();
     return;
   }
   if (document.querySelector('dialog[open]')) return;

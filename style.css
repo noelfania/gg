@@ -276,6 +276,9 @@ kbd {
 .status.is-error { color: var(--danger); }
 .status.is-dirty::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
 
+.hangul-toggle { width: 32px; padding: 0; color: var(--muted); font-weight: 700; }
+.hangul-toggle[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+
 .empty { align-items: center; justify-content: center; gap: 12px; color: var(--muted); }
 .empty p { margin: 0; }
 
