@@ -65,6 +65,7 @@
     <nav class="tabbar">
       <div id="tabs" class="tabs" role="tablist">
         <button id="karaoke-tab" class="tab karaoke-tab" type="button" role="tab" aria-selected="false"><span class="tab-icon" aria-hidden="true">🎤</span><span class="tab-label">노래방</span></button>
+        <button id="items-tab" class="tab items-tab" type="button" role="tab" aria-selected="false"><span class="tab-icon" aria-hidden="true">🏠</span><span class="tab-label">持ち物</span></button>
         <span class="tab-separator" aria-hidden="true"></span>
       </div>
       <button id="add-tab" class="add-tab" type="button" aria-label="新しいメモ" title="新しいメモ">
@@ -81,6 +82,32 @@
       </div>
       <textarea id="karaoke-source" aria-label="歌の検索リスト" placeholder="歌手名と曲名を1行ずつ入力してください&#10;&#10;## バラード&#10;아이유 밤편지&#10;성시경 거리에서&#10;&#10;## ダンス&#10;..." spellcheck="false"></textarea>
       <div id="karaoke-links" class="karaoke-links" hidden></div>
+    </section>
+
+    <section id="items" class="panel items" hidden>
+      <div class="items-bar">
+        <div id="items-cats" class="items-cats" role="tablist" aria-label="カテゴリ"></div>
+        <input id="items-search" class="items-search" type="search" placeholder="名前・ブランド・困りごとで検索（例: カビ）" aria-label="持ち物を検索" autocomplete="off">
+        <div class="items-tools">
+          <button id="items-add" class="primary" type="button">＋ 追加</button>
+          <button id="items-cat-edit" type="button">カテゴリ編集</button>
+          <details class="menu">
+            <summary class="icon-button" aria-label="その他の操作">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4.5" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="15.5" cy="10" r="1.4"/></svg>
+            </summary>
+            <div class="menu-list">
+              <button id="items-export" type="button">書き出し（JSON）</button>
+              <button id="items-import" type="button">取り込み（JSON）</button>
+            </div>
+          </details>
+        </div>
+        <input id="items-file" type="file" accept=".json,application/json" multiple hidden>
+      </div>
+      <div id="items-body" class="items-body">
+        <div id="items-list" class="items-list" role="listbox" aria-label="持ち物一覧"></div>
+        <article id="items-detail" class="items-detail"></article>
+      </div>
+      <div id="items-sizes" class="items-sizes" hidden></div>
     </section>
 
     <section id="note" class="panel" hidden>
@@ -138,6 +165,7 @@
       <button id="cheatsheet-close" type="button">閉じる</button>
     </div>
     <div class="cheatsheet-body" tabindex="0" autofocus>
+      <div class="cheatsheet-columns">
       <section>
         <h3>基本の記法 <span>どこでも使える（CommonMark）</span></h3>
         <table>
@@ -191,6 +219,27 @@
           </tbody>
         </table>
       </section>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="category-dialog" class="category-dialog" aria-labelledby="category-title">
+    <div class="category-head">
+      <h2 id="category-title">カテゴリ編集</h2>
+      <button id="category-close" type="button">閉じる</button>
+    </div>
+    <ul id="category-list" class="category-list"></ul>
+    <form id="category-add" class="category-add">
+      <input id="category-name" type="text" placeholder="新しいカテゴリ" aria-label="新しいカテゴリ" autocomplete="off">
+      <button class="primary" type="submit">追加</button>
+    </form>
+  </dialog>
+
+  <dialog id="photo-dialog" class="photo-dialog" aria-label="写真">
+    <img id="photo-large" alt="">
+    <div class="photo-foot">
+      <p id="photo-caption"></p>
+      <button type="button">閉じる</button>
     </div>
   </dialog>
 
@@ -204,12 +253,15 @@
     </form>
   </dialog>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+  <script src="vendor/supabase-2.45.4.min.js"></script>
+  <script src="vendor/marked-12.0.2.min.js"></script>
+  <script src="vendor/purify-3.1.6.min.js"></script>
   <script src="config.js"></script>
   <script src="hangul.js"></script>
   <script src="guide.js"></script>
   <script src="app.js"></script>
+  <script src="photos.js"></script>
+  <script src="items.js"></script>
+  <script src="stains.js"></script>
 </body>
 </html>

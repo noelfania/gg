@@ -16,6 +16,7 @@ let nextKey = 1;
 let tabs = [];
 let activeKey = null;
 let karaokeActive = false;
+let itemsActive = false; // 「持ち物」タブ（items.js）
 let karaoke = newDoc({ draftId: KARAOKE_DRAFT });
 
 // 改行は標準（CommonMark）に合わせる。Enter 1回だけでは改行しない
@@ -49,6 +50,7 @@ function activeTab() {
 }
 
 function activeDoc() {
+  if (itemsActive) return null;
   return karaokeActive ? karaoke : activeTab();
 }
 
@@ -201,14 +203,15 @@ function renderTabs() {
     button.className = 'tab note-tab';
     button.classList.toggle('dirty', isDirty(tab));
     button.setAttribute('role', 'tab');
-    button.setAttribute('aria-selected', String(!karaokeActive && tab.key === activeKey));
+    button.setAttribute('aria-selected', String(!karaokeActive && !itemsActive && tab.key === activeKey));
     button.textContent = title;
     button.title = title;
-    button.addEventListener('click', () => selectTab(tab.key));
+    button.addEventListener('click', async () => { if (await canLeaveItems()) selectTab(tab.key); });
     $('tabs').append(button);
   }
   $('karaoke-tab').setAttribute('aria-selected', String(karaokeActive));
   $('karaoke-tab').classList.toggle('dirty', isDirty(karaoke));
+  $('items-tab').setAttribute('aria-selected', String(itemsActive));
 }
 
 function scrollActiveTab() {
@@ -225,9 +228,9 @@ function renderViewer(tab) {
 }
 
 function renderNote() {
-  const tab = karaokeActive ? null : activeTab();
+  const tab = karaokeActive || itemsActive ? null : activeTab();
   $('note').hidden = !tab;
-  $('empty').hidden = karaokeActive || Boolean(tab);
+  $('empty').hidden = karaokeActive || itemsActive || Boolean(tab);
   if (!tab) return;
 
   const editing = tab.mode === 'edit';
@@ -349,8 +352,8 @@ function renderSongs() {
 }
 
 function renderKaraoke() {
-  $('karaoke').hidden = !karaokeActive;
-  if (!karaokeActive) return;
+  $('karaoke').hidden = !karaokeActive || itemsActive;
+  if (!karaokeActive || itemsActive) return;
 
   const editing = karaoke.mode === 'edit';
   $('karaoke-save').hidden = !editing;
@@ -369,8 +372,14 @@ function render() {
   renderTabs();
   renderNote();
   renderKaraoke();
+  window.renderItems?.(); // items.js
   renderHangul();
   renderStatus();
+}
+
+// 持ち物の編集中なら、破棄してよいか確認する（items.js）
+async function canLeaveItems() {
+  return !itemsActive || leaveItemEdit();
 }
 
 function focusEditor() {
@@ -380,6 +389,7 @@ function focusEditor() {
 
 function selectTab(key) {
   karaokeActive = false;
+  itemsActive = false;
   activeKey = key;
   store(LAST_KEY, activeTab()?.noteId || null);
   render();
@@ -389,6 +399,7 @@ function selectTab(key) {
 
 function selectKaraoke() {
   karaokeActive = true;
+  itemsActive = false;
   store(LAST_KEY, 'karaoke');
   render();
   scrollActiveTab();
@@ -463,6 +474,7 @@ async function loadNotes() {
 
   const last = load(LAST_KEY);
   karaokeActive = last === 'karaoke';
+  itemsActive = last === 'items';
   activeKey = (tabs.find((tab) => tab.noteId === last) || tabs[tabs.length - 1])?.key ?? null;
   render();
   scrollActiveTab();
@@ -997,10 +1009,11 @@ function updateSearchSelection() {
   });
 }
 
-function chooseSearch(index) {
+async function chooseSearch(index) {
   const item = searchItems[index];
   if (!item) return;
   $('search-dialog').close();
+  if (!(await canLeaveItems())) return;
   if (item.doc === karaoke) selectKaraoke();
   else selectTab(item.doc.key);
 }
@@ -1048,6 +1061,8 @@ function showLogin(message = '') {
   tabs = [];
   activeKey = null;
   karaokeActive = false;
+  itemsActive = false;
+  window.resetItems?.();
   karaoke = newDoc({ draftId: KARAOKE_DRAFT });
   $('loading').hidden = true;
   $('app').hidden = true;
@@ -1091,15 +1106,16 @@ $('login').addEventListener('submit', async (event) => {
 
 $('logout').addEventListener('click', async () => {
   closeMenus();
+  if (!(await canLeaveItems())) return;
   if (hasUnsaved() && !(await confirmDialog('サーバーに保存されていない変更があります。ログアウトしますか？\n（変更はこのブラウザに一時保存されています）', { ok: 'ログアウト', danger: true }))) return;
   await db.auth.signOut();
   showLogin();
 });
 
 /* エディタ */
-$('add-tab').addEventListener('click', addTab);
+$('add-tab').addEventListener('click', async () => { if (await canLeaveItems()) addTab(); });
 $('empty-add').addEventListener('click', addTab);
-$('karaoke-tab').addEventListener('click', selectKaraoke);
+$('karaoke-tab').addEventListener('click', async () => { if (await canLeaveItems()) selectKaraoke(); });
 $('edit').addEventListener('click', startEdit);
 $('karaoke-edit').addEventListener('click', startEdit);
 $('save').addEventListener('click', finishEdit);
@@ -1150,7 +1166,8 @@ document.addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase();
   if (mod && key === 's') {
     event.preventDefault();
-    finishEdit();
+    if (itemsActive) saveItemEdit();
+    else finishEdit();
   } else if (mod && key === 'k') {
     event.preventDefault();
     openSearch();
@@ -1164,7 +1181,7 @@ document.addEventListener('keydown', (event) => {
 });
 
 window.addEventListener('beforeunload', (event) => {
-  if (hasUnsaved()) event.preventDefault();
+  if (hasUnsaved() || itemEditDirty()) event.preventDefault();
 });
 
 /* 分割線 */
