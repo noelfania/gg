@@ -435,6 +435,11 @@ dialog {
 dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .confirm-dialog p { margin: 0 0 16px; white-space: pre-wrap; }
+.delete-dialog { width: min(440px, 100% - 32px); }
+.delete-dialog h2 { margin: 0 0 10px; font-size: 17px; }
+.delete-dialog p { overflow-wrap: anywhere; }
+.delete-dialog .form-field { margin-bottom: 14px; }
+.delete-dialog .hangul-toggle { margin-right: auto; }
 
 .search-dialog { width: min(600px, 100% - 32px); margin-top: 12vh; padding: 0; overflow: hidden; }
 .search-box { display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--line); color: var(--muted); }

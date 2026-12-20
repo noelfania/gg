@@ -255,6 +255,20 @@
     </form>
   </dialog>
 
+  <dialog id="delete-dialog" class="confirm-dialog delete-dialog" aria-labelledby="delete-heading" aria-describedby="delete-message">
+    <form method="dialog" autocomplete="off">
+      <h2 id="delete-heading">メモを削除</h2>
+      <p id="delete-message"></p>
+      <label class="form-field"><span class="form-label">タイトル</span><input id="delete-title" type="text" autocomplete="off" spellcheck="false"></label>
+      <label class="form-field"><span class="form-label">タイトル（もう一度）</span><input id="delete-title-again" type="text" autocomplete="off" spellcheck="false"></label>
+      <div class="dialog-actions">
+        <button class="hangul-toggle" type="button" hidden></button>
+        <button value="cancel" type="submit">キャンセル</button>
+        <button id="delete-ok" class="danger" value="ok" type="submit" disabled>削除</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="vendor/supabase-2.45.4.min.js"></script>
   <script src="vendor/marked-12.0.2.min.js"></script>
   <script src="vendor/purify-3.1.6.min.js"></script>

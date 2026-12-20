@@ -121,6 +121,49 @@ function confirmDialog(message, { ok = 'OK', danger = false } = {}) {
   });
 }
 
+// メモの削除は、タブのタイトルを2回入力したときだけ（大切なデータを誤って消さないため）
+const sameTitle = (a, b) => [a, b].map((text) => text.normalize('NFC').replace(/\s+/g, ' ').trim()).every((text, _, all) => text && text === all[0]);
+let deleteTitle = '';
+
+const deleteInputs = () => [$('delete-title'), $('delete-title-again')];
+const deleteReady = () => deleteInputs().every((input) => sameTitle(input.value, deleteTitle));
+
+function resetDeleteDialog(title = '') {
+  deleteTitle = title;
+  $('delete-message').textContent = title && `「${title}」を削除します。元に戻せません。\n削除するには、タブのタイトルを2回入力してください。`;
+  for (const input of deleteInputs()) input.value = '';
+  $('delete-ok').disabled = true;
+}
+
+function confirmDeleteTab(title) {
+  return new Promise((resolve) => {
+    const dialog = $('delete-dialog');
+    resetDeleteDialog(title);
+    dialog.returnValue = '';
+    dialog.addEventListener('close', () => {
+      const ok = dialog.returnValue === 'ok' && deleteReady();
+      resetDeleteDialog();
+      renderHangul();
+      resolve(ok);
+    }, { once: true });
+    dialog.showModal();
+    renderHangul();
+    $('delete-title').focus();
+  });
+}
+
+for (const input of deleteInputs()) {
+  input.addEventListener('input', () => { $('delete-ok').disabled = !deleteReady(); });
+  for (const type of ['paste', 'drop']) input.addEventListener(type, (event) => event.preventDefault()); // 自分で入力してもらう
+  input.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault(); // Enter で「キャンセル」が押されるのを防ぐ
+    if (event.isComposing || event.keyCode === 229 || event.repeat) return;
+    if (input === $('delete-title')) $('delete-title-again').focus();
+    else $('delete-ok').click(); // 一致するまでは無効
+  });
+}
+
 function formatTime(date) {
   const today = date.toDateString() === new Date().toDateString();
   return date.toLocaleString('ja-JP', today
@@ -520,7 +563,11 @@ async function deleteTab() {
   if (!tab) return;
 
   const untouched = !tab.noteId && !tab.content.trim();
-  if (!untouched && !(await confirmDialog(`「${tabTitle(tab.content)}」を削除しますか？`, { ok: '削除', danger: true }))) return;
+  if (tab.saving) {
+    toast('保存中です。少し待ってから削除してください。', { error: true });
+    return;
+  }
+  if (!untouched && !(await confirmDeleteTab(tabTitle(tab.content)))) return;
 
   if (tab.noteId) {
     const { error } = await db.from('notes').delete().eq('id', tab.noteId);
@@ -808,10 +855,12 @@ $('cheatsheet').addEventListener('click', (event) => {
 let hangulOn = load(HANGUL_KEY) === '1';
 let composition = null; // { textarea, start, text, composer }
 
+const canTypeHangul = () => $('delete-dialog').open || activeDoc()?.mode === 'edit';
+
 function renderHangul() {
   const label = `ハングル入力：${hangulOn ? 'オン' : 'オフ'}（F1 で切り替え）`;
   document.querySelectorAll('.hangul-toggle').forEach((button) => {
-    button.hidden = activeDoc()?.mode !== 'edit';
+    button.hidden = !canTypeHangul();
     button.textContent = hangulOn ? 'ㅎ' : 'A';
     button.title = label;
     button.setAttribute('aria-label', label);
@@ -820,7 +869,7 @@ function renderHangul() {
 }
 
 function toggleHangul() {
-  if (activeDoc()?.mode !== 'edit') return;
+  if (!canTypeHangul()) return;
   composition = null;
   hangulOn = !hangulOn;
   store(HANGUL_KEY, hangulOn ? '1' : null);
@@ -865,7 +914,7 @@ function typeHangul(event) {
   composition = { textarea, start: start + committed.length, text, composer };
 }
 
-for (const textarea of [$('source'), $('karaoke-source')]) {
+for (const textarea of [$('source'), $('karaoke-source'), ...deleteInputs()]) {
   textarea.addEventListener('keydown', typeHangul);
   textarea.addEventListener('pointerdown', () => { composition = null; });
   textarea.addEventListener('blur', () => { composition = null; });
@@ -1025,6 +1074,7 @@ function clearScreen() {
   for (const id of ['source', 'karaoke-source', 'search-input']) $(id).value = '';
   for (const id of ['preview', 'viewer', 'karaoke-links', 'search-results', 'guide', 'confirm-message']) $(id).replaceChildren();
   $('guide').title = '';
+  resetDeleteDialog();
   renderLines();
   renderTabs();
 }
@@ -1129,7 +1179,7 @@ document.addEventListener('keydown', (event) => {
   }
   if (event.key === 'F1') {
     event.preventDefault(); // ブラウザのヘルプを開かない
-    if (!event.repeat && !document.querySelector('dialog[open]')) toggleHangul();
+    if (!event.repeat && ($('delete-dialog').open || !document.querySelector('dialog[open]'))) toggleHangul();
     return;
   }
   if (document.querySelector('dialog[open]')) return;
