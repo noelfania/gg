@@ -5,9 +5,7 @@ const $ = (id) => document.getElementById(id);
 const SPLIT_KEY = 'memo.split';
 const LAST_KEY = 'memo.last';
 const HANGUL_KEY = 'memo.hangul';
-const DRAFT_PREFIX = 'memo.draft.';
-const KARAOKE_DRAFT = 'karaoke';
-const AUTOSAVE_DELAY = 1500;
+const OLD_DRAFT_PREFIX = 'memo.draft.'; // 以前の版が残した下書き。起動時に消すだけ
 // Keep the karaoke list in the existing notes table without showing it as a regular note.
 const KARAOKE_PREFIX = '<!-- mmm:karaoke -->\n';
 const EXTERNAL_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-3M11 4h5v5M16 4l-7 7"/></svg>';
@@ -17,7 +15,7 @@ let tabs = [];
 let activeKey = null;
 let karaokeActive = false;
 let itemsActive = false; // 「持ち物」タブ（items.js）
-let karaoke = newDoc({ draftId: KARAOKE_DRAFT });
+let karaoke = newDoc();
 
 // 改行は標準（CommonMark）に合わせる。Enter 1回だけでは改行しない
 marked.setOptions({ gfm: true, breaks: false });
@@ -27,7 +25,6 @@ function newDoc(fields = {}) {
   return {
     key: nextKey++,
     noteId: null,
-    draftId: null,
     content: '',
     saved: '',
     mode: 'view', // 'edit' | 'view'
@@ -35,7 +32,6 @@ function newDoc(fields = {}) {
     saving: false,
     pending: false,
     finishPending: false,
-    timer: null,
     error: '',
     ...fields,
   };
@@ -84,59 +80,12 @@ function load(key) {
   }
 }
 
-function newDraftId() {
-  return crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-}
-
-function writeDraft(doc) {
-  if (!isDirty(doc)) {
-    clearDraft(doc);
-    return;
-  }
-  doc.draftId ||= doc.noteId || newDraftId();
-  store(DRAFT_PREFIX + doc.draftId, JSON.stringify({ noteId: doc.noteId, content: doc.content }));
-}
-
-function clearDraft(doc) {
-  if (doc.draftId) store(DRAFT_PREFIX + doc.draftId, null);
-}
-
-function restoreDrafts() {
-  let keys = [];
+// メモの内容や id はブラウザに残さない。以前の版が残したものも消す
+function purgeNoteData() {
   try {
-    keys = Object.keys(localStorage).filter((key) => key.startsWith(DRAFT_PREFIX));
+    Object.keys(localStorage).filter((key) => key.startsWith(OLD_DRAFT_PREFIX)).forEach((key) => localStorage.removeItem(key));
   } catch {}
-
-  let restored = 0;
-  for (const key of keys) {
-    const id = key.slice(DRAFT_PREFIX.length);
-    let draft = null;
-    try {
-      draft = JSON.parse(load(key));
-    } catch {}
-    if (!draft || typeof draft.content !== 'string') {
-      store(key, null);
-      continue;
-    }
-
-    let doc = null;
-    if (id === KARAOKE_DRAFT) doc = karaoke;
-    else if (draft.noteId) doc = tabs.find((tab) => tab.noteId === draft.noteId);
-    else if (draft.content.trim()) {
-      doc = newDoc({ draftId: id });
-      tabs.push(doc);
-    }
-    if (!doc || doc.saved === draft.content) {
-      store(key, null);
-      continue;
-    }
-
-    doc.draftId = id;
-    doc.content = draft.content;
-    doc.mode = 'edit';
-    restored++;
-  }
-  if (restored) toast(`保存されていない変更を${restored}件復元しました。`);
+  if (!['karaoke', 'items'].includes(load(LAST_KEY))) store(LAST_KEY, null);
 }
 
 /* フィードバック */
@@ -206,7 +155,9 @@ function renderTabs() {
     button.setAttribute('aria-selected', String(!karaokeActive && !itemsActive && tab.key === activeKey));
     button.textContent = title;
     button.title = title;
-    button.addEventListener('click', async () => { if (await canLeaveItems()) selectTab(tab.key); });
+    button.addEventListener('click', async () => {
+      if (tab !== activeDoc() && await canLeave()) selectTab(tab.key);
+    });
     $('tabs').append(button);
   }
   $('karaoke-tab').setAttribute('aria-selected', String(karaokeActive));
@@ -235,6 +186,7 @@ function renderNote() {
 
   const editing = tab.mode === 'edit';
   $('save').hidden = !editing;
+  $('cancel').hidden = !editing;
   $('edit').hidden = editing;
   $('editor').hidden = !editing;
   $('viewer').hidden = editing;
@@ -357,6 +309,7 @@ function renderKaraoke() {
 
   const editing = karaoke.mode === 'edit';
   $('karaoke-save').hidden = !editing;
+  $('karaoke-cancel').hidden = !editing;
   $('karaoke-edit').hidden = editing;
   $('karaoke-source').hidden = !editing;
   $('karaoke-links').hidden = editing;
@@ -377,9 +330,22 @@ function render() {
   renderStatus();
 }
 
-// 持ち物の編集中なら、破棄してよいか確認する（items.js）
-async function canLeaveItems() {
-  return !itemsActive || leaveItemEdit();
+// 編集を終えてよければ true。変更があれば、破棄してよいか確認する
+async function leaveEdit() {
+  const doc = activeDoc();
+  if (doc?.mode !== 'edit') return true;
+  if (doc.saving) return false;
+  if (isDirty(doc) && !(await confirmDialog('保存していない変更があります。破棄しますか？', { ok: '破棄', danger: true }))) return false;
+  doc.content = doc.saved;
+  doc.error = '';
+  doc.mode = 'view';
+  if (doc !== karaoke && !doc.noteId) removeTab(doc); // 一度も保存していない新しいメモ
+  return true;
+}
+
+// 今の画面から移ってよいか
+async function canLeave() {
+  return itemsActive ? leaveItemEdit() : leaveEdit();
 }
 
 function focusEditor() {
@@ -391,7 +357,7 @@ function selectTab(key) {
   karaokeActive = false;
   itemsActive = false;
   activeKey = key;
-  store(LAST_KEY, activeTab()?.noteId || null);
+  store(LAST_KEY, null);
   render();
   scrollActiveTab();
   focusEditor();
@@ -421,8 +387,6 @@ function addTab() {
 function removeTab(tab) {
   const index = tabs.indexOf(tab);
   if (index < 0) return;
-  clearTimeout(tab.timer);
-  clearDraft(tab);
   tabs.splice(index, 1);
   const neighbor = tabs[index] || tabs[index - 1];
   activeKey = neighbor ? neighbor.key : null;
@@ -442,6 +406,10 @@ function finishEdit() {
   if (doc?.mode === 'edit') saveDoc(doc, { finish: true });
 }
 
+async function cancelEdit() {
+  if (activeDoc()?.mode === 'edit' && await leaveEdit()) render();
+}
+
 function closeMenus() {
   document.querySelectorAll('details.menu[open]').forEach((menu) => { menu.open = false; });
 }
@@ -458,24 +426,21 @@ async function loadNotes() {
   const karaokeText = karaokeNote ? karaokeNote.content.slice(KARAOKE_PREFIX.length) : '';
   karaoke = newDoc({
     noteId: karaokeNote?.id ?? null,
-    draftId: KARAOKE_DRAFT,
     content: karaokeText,
     saved: karaokeText,
     savedAt: karaokeNote ? new Date(karaokeNote.updated_at) : null,
   });
   tabs = data.filter((note) => !note.content.startsWith(KARAOKE_PREFIX)).map((note) => newDoc({
     noteId: note.id,
-    draftId: note.id,
     content: note.content,
     saved: note.content,
     savedAt: new Date(note.updated_at),
   }));
-  restoreDrafts();
 
   const last = load(LAST_KEY);
   karaokeActive = last === 'karaoke';
   itemsActive = last === 'items';
-  activeKey = (tabs.find((tab) => tab.noteId === last) || tabs[tabs.length - 1])?.key ?? null;
+  activeKey = tabs[tabs.length - 1]?.key ?? null;
   render();
   scrollActiveTab();
 }
@@ -488,13 +453,7 @@ function persist(doc, content) {
   return query.select('id, updated_at').maybeSingle();
 }
 
-function scheduleAutosave(doc) {
-  clearTimeout(doc.timer);
-  doc.timer = setTimeout(() => saveDoc(doc), AUTOSAVE_DELAY);
-}
-
 async function saveDoc(doc, { finish = false } = {}) {
-  clearTimeout(doc.timer);
   if (doc.saving) {
     doc.pending = true;
     doc.finishPending ||= finish;
@@ -537,9 +496,6 @@ async function saveDoc(doc, { finish = false } = {}) {
   doc.noteId = data.id;
   doc.saved = content;
   doc.savedAt = new Date(data.updated_at);
-  clearDraft(doc);
-  if (!isKaraoke) doc.draftId = doc.noteId;
-  writeDraft(doc);
 
   if (doc.pending) {
     const nextFinish = doc.finishPending || finish;
@@ -551,7 +507,6 @@ async function saveDoc(doc, { finish = false } = {}) {
 
   if (finish && doc.content === content) {
     doc.mode = 'view';
-    if (!isKaraoke) store(LAST_KEY, doc.noteId);
     render();
   } else {
     renderTabs();
@@ -567,7 +522,6 @@ async function deleteTab() {
   const untouched = !tab.noteId && !tab.content.trim();
   if (!untouched && !(await confirmDialog(`「${tabTitle(tab.content)}」を削除しますか？`, { ok: '削除', danger: true }))) return;
 
-  clearTimeout(tab.timer);
   if (tab.noteId) {
     const { error } = await db.from('notes').delete().eq('id', tab.noteId);
     if (error) {
@@ -617,7 +571,7 @@ function toggleTask(content, index) {
   return null;
 }
 
-$('viewer').addEventListener('click', (event) => {
+$('viewer').addEventListener('click', async (event) => {
   const box = event.target.closest('input[type="checkbox"][data-task]');
   const tab = activeTab();
   if (!box || !tab) return;
@@ -627,9 +581,15 @@ $('viewer').addEventListener('click', (event) => {
     return;
   }
   tab.content = next;
-  writeDraft(tab);
-  saveDoc(tab);
+  const saving = saveDoc(tab);
   renderTabs();
+  await saving;
+  // 保存できなかったチェックは元に戻す（表示中のメモに未保存の変更を残さない）
+  if (tab.error && tab.mode === 'view' && isDirty(tab)) {
+    tab.content = tab.saved;
+    tab.error = '';
+    render();
+  }
 });
 
 /* 編集補助 */
@@ -1013,7 +973,7 @@ async function chooseSearch(index) {
   const item = searchItems[index];
   if (!item) return;
   $('search-dialog').close();
-  if (!(await canLeaveItems())) return;
+  if (item.doc === activeDoc() || !(await canLeave())) return;
   if (item.doc === karaoke) selectKaraoke();
   else selectTab(item.doc.key);
 }
@@ -1057,13 +1017,26 @@ async function isAllowed() {
   return data === true;
 }
 
+// ログアウト後、隠れた画面にメモの内容を残さない
+function clearScreen() {
+  composition = null;
+  guideIssue = null;
+  searchItems = [];
+  for (const id of ['source', 'karaoke-source', 'search-input']) $(id).value = '';
+  for (const id of ['preview', 'viewer', 'karaoke-links', 'search-results', 'guide', 'confirm-message']) $(id).replaceChildren();
+  $('guide').title = '';
+  renderLines();
+  renderTabs();
+}
+
 function showLogin(message = '') {
   tabs = [];
   activeKey = null;
   karaokeActive = false;
   itemsActive = false;
   window.resetItems?.();
-  karaoke = newDoc({ draftId: KARAOKE_DRAFT });
+  karaoke = newDoc();
+  clearScreen();
   $('loading').hidden = true;
   $('app').hidden = true;
   $('login').hidden = false;
@@ -1106,20 +1079,21 @@ $('login').addEventListener('submit', async (event) => {
 
 $('logout').addEventListener('click', async () => {
   closeMenus();
-  if (!(await canLeaveItems())) return;
-  if (hasUnsaved() && !(await confirmDialog('サーバーに保存されていない変更があります。ログアウトしますか？\n（変更はこのブラウザに一時保存されています）', { ok: 'ログアウト', danger: true }))) return;
+  if (!(await canLeave())) return;
   await db.auth.signOut();
   showLogin();
 });
 
 /* エディタ */
-$('add-tab').addEventListener('click', async () => { if (await canLeaveItems()) addTab(); });
+$('add-tab').addEventListener('click', async () => { if (await canLeave()) addTab(); });
 $('empty-add').addEventListener('click', addTab);
-$('karaoke-tab').addEventListener('click', async () => { if (await canLeaveItems()) selectKaraoke(); });
+$('karaoke-tab').addEventListener('click', async () => { if (activeDoc() !== karaoke && await canLeave()) selectKaraoke(); });
 $('edit').addEventListener('click', startEdit);
 $('karaoke-edit').addEventListener('click', startEdit);
 $('save').addEventListener('click', finishEdit);
 $('karaoke-save').addEventListener('click', finishEdit);
+$('cancel').addEventListener('click', cancelEdit);
+$('karaoke-cancel').addEventListener('click', cancelEdit);
 $('delete').addEventListener('click', deleteTab);
 $('download').addEventListener('click', downloadTab);
 
@@ -1128,16 +1102,12 @@ $('source').addEventListener('input', () => {
   if (!tab) return;
   tab.content = $('source').value;
   $('preview').innerHTML = renderMarkdown(tab.content);
-  writeDraft(tab);
-  scheduleAutosave(tab);
   renderTabs();
   renderStatus();
 });
 
 $('karaoke-source').addEventListener('input', () => {
   karaoke.content = $('karaoke-source').value;
-  writeDraft(karaoke);
-  scheduleAutosave(karaoke);
   renderTabs();
   renderStatus();
 });
@@ -1176,7 +1146,7 @@ document.addEventListener('keydown', (event) => {
     startEdit();
   } else if (event.key === 'Escape') {
     if (document.querySelector('details.menu[open]')) closeMenus();
-    else finishEdit();
+    else if (!event.repeat) cancelEdit();
   }
 });
 
@@ -1245,4 +1215,5 @@ async function start() {
   }
 }
 
+purgeNoteData();
 start();

@@ -40,6 +40,7 @@ function resetItems() {
   Object.assign(itemsState, { loaded: false, loading: false, error: '', items: [], sizes: [], stains: [], catOrder: [], query: '', selectedId: null, showDetail: false });
   clearPhotos();
   $('items-search').value = '';
+  for (const id of ['items-cats', 'items-list', 'items-detail', 'items-sizes']) $(id).replaceChildren();
   if ($('category-dialog').open) $('category-dialog').close();
 }
 
@@ -178,7 +179,7 @@ function saveItemEdit() {
 }
 
 async function selectItems() {
-  if (itemsActive) return;
+  if (itemsActive || !(await canLeave())) return;
   karaokeActive = false;
   itemsActive = true;
   store(LAST_KEY, 'items');
@@ -614,7 +615,9 @@ function editItem(item) {
       return;
     }
     const row = { category: data.category, data, updated_at: new Date().toISOString() };
+    const moved = !isNew && data.category !== item.category;
     return saveEdit(edit, async () => {
+      const before = visibleItems();
       await savePhotos(photos);
       if (isNew) await run(db.from('items').insert({ id: data.id, ...row }));
       else await runOne(db.from('items').update(row).eq('id', data.id));
@@ -622,12 +625,18 @@ function editItem(item) {
       await removeUnusedPhotos(item);
       itemsState.selectedId = data.id;
       itemsState.showDetail = true;
-      // 保存した物が一覧から見えなくなる場合は、見える場所へ移る
-      if (!visibleItems().includes(data)) {
+      if (visibleItems().includes(data)) return;
+      if (isNew) {
+        // 追加した物が見える場所へ移る
         clearItemSearch();
         if (itemsState.cat !== ALL_CAT) setCat(data.category);
+        return;
       }
-    }, isNew ? '追加しました。' : '保存しました。');
+      // 見ていた一覧にとどまり、隣の物を選ぶ
+      const index = before.findIndex((other) => other.id === data.id);
+      itemsState.selectedId = (before[index + 1] || before[index - 1])?.id ?? null;
+      itemsState.showDetail = false;
+    }, isNew ? '追加しました。' : moved ? `保存しました。「${data.category}」に移動しました。` : '保存しました。');
   };
 
   const edit = openDetailForm({ id: base.id, form, photo, values, save, isNew, title: isNew ? '物を追加' : '編集', focus: fields.name });

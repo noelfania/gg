@@ -78,9 +78,10 @@
         <span id="karaoke-status" class="status"></span>
         <button class="hangul-toggle" type="button" hidden></button>
         <button id="karaoke-edit" type="button" title="Ctrl+E">編集</button>
-        <button id="karaoke-save" class="primary" type="button" title="Ctrl+S / Esc">完了</button>
+        <button id="karaoke-cancel" type="button" title="Esc">キャンセル</button>
+        <button id="karaoke-save" class="primary" type="button" title="Ctrl+S">完了</button>
       </div>
-      <textarea id="karaoke-source" aria-label="歌の検索リスト" placeholder="歌手名と曲名を1行ずつ入力してください&#10;&#10;## バラード&#10;아이유 밤편지&#10;성시경 거리에서&#10;&#10;## ダンス&#10;..." spellcheck="false"></textarea>
+      <textarea id="karaoke-source" autocomplete="off" aria-label="歌の検索リスト" placeholder="歌手名と曲名を1行ずつ入力してください&#10;&#10;## バラード&#10;아이유 밤편지&#10;성시경 거리에서&#10;&#10;## ダンス&#10;..." spellcheck="false"></textarea>
       <div id="karaoke-links" class="karaoke-links" hidden></div>
     </section>
 
@@ -115,7 +116,8 @@
         <span id="status" class="status"></span>
         <button class="hangul-toggle" type="button" hidden></button>
         <button id="edit" type="button" title="Ctrl+E">編集</button>
-        <button id="save" class="primary" type="button" title="Ctrl+S / Esc">完了</button>
+        <button id="cancel" type="button" title="Esc">キャンセル</button>
+        <button id="save" class="primary" type="button" title="Ctrl+S">完了</button>
         <details class="menu note-menu">
           <summary class="icon-button" aria-label="その他の操作">
             <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4.5" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="15.5" cy="10" r="1.4"/></svg>
@@ -129,7 +131,7 @@
       <div id="editor" class="editor">
         <div class="source-wrap">
           <div id="source-lines" class="source-lines" aria-hidden="true"></div>
-          <textarea id="source" aria-label="マークダウン入力" placeholder="マークダウンを入力してください" spellcheck="false"></textarea>
+          <textarea id="source" autocomplete="off" aria-label="マークダウン入力" placeholder="マークダウンを入力してください" spellcheck="false"></textarea>
         </div>
         <div id="divider" class="divider" role="separator" aria-orientation="vertical" aria-label="領域サイズの調整" tabindex="0"></div>
         <article id="preview" class="markdown"></article>
