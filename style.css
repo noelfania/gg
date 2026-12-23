@@ -276,6 +276,8 @@ kbd {
 .status.is-error { color: var(--danger); }
 .status.is-dirty::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
 
+.preview-toggle { display: none; }
+.preview-toggle[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .hangul-toggle { width: 32px; padding: 0; color: var(--muted); font-weight: 700; }
 .hangul-toggle[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 
@@ -479,10 +481,15 @@ dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); 
   .header { height: 52px; }
   .search-trigger { width: auto; padding: 0 9px; }
   .search-trigger .search-label, .search-trigger kbd { display: none; }
-  .editor { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  /* 入力欄とプレビューは「プレビュー」ボタンで切り替え、1つだけを画面いっぱいに出す */
+  .editor { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
   .divider { display: none; }
+  .preview-toggle { display: inline-flex; }
+  .editor:not(.show-preview) #preview, .editor.show-preview .source-wrap, .editor.show-preview ~ .guide { display: none; }
   .guide { white-space: normal; }
-  #preview { border-top: 1px solid var(--line); }
+  /* iPhone は 16px 未満の入力欄を拡大表示するため 16px にする（行番号の層も同じ値） */
+  textarea, .source-lines { font-size: 16px; }
+  .source-lines > div::before { line-height: 28px; }
   textarea, .markdown { padding: 16px; }
   .source-wrap { --line-gutter: 40px; --source-pad: 16px; }
   .source-lines { padding: 16px 0; }

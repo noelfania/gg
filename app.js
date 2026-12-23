@@ -15,6 +15,7 @@ let tabs = [];
 let activeKey = null;
 let karaokeActive = false;
 let itemsActive = false; // 「持ち物」タブ（items.js）
+let showPreview = false; // 狭い画面では入力欄とプレビューを切り替えて1つずつ表示する
 let karaoke = newDoc();
 
 // 改行は標準（CommonMark）に合わせる。Enter 1回だけでは改行しない
@@ -234,6 +235,10 @@ function renderNote() {
   $('editor').hidden = !editing;
   $('viewer').hidden = editing;
   $('guide').hidden = !editing;
+  $('preview-toggle').hidden = !editing;
+  $('preview-toggle').textContent = showPreview ? '書く' : 'プレビュー';
+  $('preview-toggle').setAttribute('aria-pressed', String(showPreview));
+  $('editor').classList.toggle('show-preview', showPreview);
 
   if (editing) {
     if ($('source').value !== tab.content) $('source').value = tab.content;
@@ -440,8 +445,15 @@ function startEdit() {
   const doc = activeDoc();
   if (!doc || doc.mode === 'edit') return;
   doc.mode = 'edit';
+  showPreview = false;
   render();
   focusEditor();
+}
+
+function togglePreview() {
+  showPreview = !showPreview;
+  renderNote();
+  if (!showPreview) $('source').focus();
 }
 
 function finishEdit() {
@@ -1139,6 +1151,7 @@ $('add-tab').addEventListener('click', async () => { if (await canLeave()) addTa
 $('empty-add').addEventListener('click', addTab);
 $('karaoke-tab').addEventListener('click', async () => { if (activeDoc() !== karaoke && await canLeave()) selectKaraoke(); });
 $('edit').addEventListener('click', startEdit);
+$('preview-toggle').addEventListener('click', togglePreview);
 $('karaoke-edit').addEventListener('click', startEdit);
 $('save').addEventListener('click', finishEdit);
 $('karaoke-save').addEventListener('click', finishEdit);
