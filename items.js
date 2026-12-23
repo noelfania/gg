@@ -427,7 +427,9 @@ function renderItemDetail() {
       const row = el('div', 'tip');
       const body = el('div', 'tip-body');
       body.append(el('strong', 'tip-situation', tip.situation));
-      body.append(el('p', 'tip-how', tip.how));
+      const how = el('div', 'markdown tip-how');
+      how.innerHTML = renderMarkdown(tip.how || '');
+      body.append(how);
       if (tip.source) body.append(el('p', 'item-source', `出典: ${tip.source}`));
       row.append(body);
       if (hasPhoto(tip)) {
@@ -477,7 +479,7 @@ function tipForm(tip, onRemove) {
   const node = el('div', 'tip-form');
   const fields = {
     situation: textInput(tip.situation),
-    how: textArea(tip.how, 3),
+    how: textArea(tip.how, Math.min(12, Math.max(3, (tip.how || '').split('\n').length))),
     source: textInput(tip.source),
     image_caption: textInput(tip.image_caption),
   };
@@ -485,7 +487,7 @@ function tipForm(tip, onRemove) {
   photo.listen(node);
   node.append(
     formField('こんなとき', fields.situation),
-    formField('どうする', fields.how),
+    formField('どうする', fields.how, 'マークダウンで書けます（表・リストなど）。Ctrl+/ で記法一覧'),
     formField('出典', fields.source),
     photo.node,
     formField('写真の説明', fields.image_caption),
