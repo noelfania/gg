@@ -610,6 +610,34 @@ dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); 
 .stain-picked-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
 .item-form input[type="color"] { padding: 3px; }
 
+/* 間取り */
+.items.is-planning .items-bar { display: none; }
+.items-plan { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: auto; }
+.items-plan .toolbar { position: sticky; top: 0; z-index: 5; flex: none; background: var(--surface); }
+.plan-body { display: grid; gap: 14px; width: 100%; max-width: 900px; margin: 0 auto; padding: 16px var(--gutter) 32px; }
+.plan-canvas { position: relative; width: 100%; aspect-ratio: 4 / 3; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--bg); overflow: hidden; }
+.plan-canvas.is-editing { background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: calc(100% / 24) calc(100% / 18); }
+.plan-room { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; border: 2px solid var(--line-strong); border-radius: 4px; background: var(--surface); color: var(--text); overflow: hidden; }
+button.plan-room:hover { border-color: var(--accent); background: var(--accent-soft); }
+.plan-canvas.is-editing .plan-room { cursor: move; touch-action: none; user-select: none; -webkit-user-select: none; opacity: .92; }
+.plan-room[aria-pressed="true"] { z-index: 1; border-color: var(--accent); background: var(--accent-soft); }
+.plan-name { max-width: 100%; overflow: hidden; font-size: 14px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.plan-count { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.plan-room > :is(.plan-name, .plan-count) { pointer-events: none; }
+.plan-handle { position: absolute; right: 0; bottom: 0; width: 24px; height: 24px; background: linear-gradient(135deg, transparent 55%, var(--accent) 55%); cursor: nwse-resize; }
+.plan-empty { margin: 0; padding: 24px; color: var(--muted); }
+.plan-rest h3 { margin: 0 0 8px; color: var(--muted); font-size: 12.5px; }
+.plan-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.plan-edit { display: flex; flex-direction: column; }
+.plan-edit .form-hint { margin: 0; }
+.plan-side { display: grid; gap: 14px; justify-items: start; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); }
+.plan-side > .form-field { width: min(320px, 100%); }
+.plan-side .form-field input { width: 100%; height: 36px; }
+.plan-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 12px; width: 100%; margin: 0; padding: 0; border: 0; }
+.plan-cats legend { margin-bottom: 6px; padding: 0; }
+.plan-cats label { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13.5px; cursor: pointer; }
+.plan-cats input { flex: none; width: 17px; height: 17px; accent-color: var(--accent); }
+
 .items-sizes { flex: 1; min-height: 0; padding: 16px var(--gutter) 32px; overflow: auto; }
 .sizes-table { width: 100%; max-width: 760px; border-collapse: collapse; font-size: 14px; }
 .sizes-table th { position: sticky; top: 0; padding: 8px 12px; border-bottom: 1px solid var(--line-strong); background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 650; text-align: left; }
@@ -686,6 +714,10 @@ dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); 
 
 @media (max-width: 760px) {
   .items-bar { flex-wrap: wrap; }
+  .plan-body { padding: 10px 10px 24px; }
+  .plan-room { padding: 2px; }
+  .plan-name { font-size: 12px; }
+  .plan-count { font-size: 10.5px; }
   .items-cats { order: 2; flex-basis: 100%; }
   .items-search { flex: 1 1 100%; width: auto; }
   .items-tools { flex: 1; }

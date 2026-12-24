@@ -204,7 +204,7 @@ function renderMenus() {
     else $(`menu-${name}`).removeAttribute('aria-current');
   }
   $('karaoke-tab').hidden = menu !== 'fun';
-  for (const id of ['items-tab', 'sizes-tab', 'stains-tab']) $(id).hidden = menu !== 'home';
+  for (const id of ['plan-tab', 'items-tab', 'sizes-tab', 'stains-tab']) $(id).hidden = menu !== 'home';
   $('add-tab').hidden = menu !== 'memo';
 }
 
@@ -1358,7 +1358,7 @@ function fitViewport() {
   const root = document.documentElement;
   root.style.setProperty('--app-height', `${viewport.height}px`);
   root.style.setProperty('--app-top', `${viewport.offsetTop}px`);
-  const typing = document.activeElement?.matches('#source, #karaoke-source, .item-form *');
+  const typing = document.activeElement?.matches('#source, #karaoke-source, .item-form *, .plan-edit input');
   root.classList.toggle('typing', Boolean(typing) && root.clientHeight - viewport.height > KEYBOARD_MIN);
 }
 

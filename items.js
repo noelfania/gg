@@ -2,6 +2,7 @@
  * データは Supabase の items / sizes テーブル（RLS: 本人 + is_allowed()）。
  * - 物のカテゴリは items.category 列が正。data.category は保存のたびに合わせる
  * - カテゴリの並び順と空のカテゴリは、items の特別な行 META_ID に入れる（一覧・件数・検索には出さない）
+ * - 「間取り」は特別な行 PLAN_ID に入れる。表示と編集は floorplan.js
  * - 「よごれ」（汚れ別の落とし方）は items の id が stain: の行。表示と編集は stains.js
  * - 写真は photo_id だけを持ち、本体は photos テーブル（photos.js）
  * - 物の説明は data.body（マークダウン）。表示・編集・検索はこれだけを使う
@@ -12,9 +13,14 @@
 const ITEMS_CAT_KEY = 'memo.items.cat';
 const SIZE_CAT = '__sizes';
 const STAIN_CAT = '__stains';
+const PLAN_CAT = '__plan';
+const PAGE_CATS = { 'plan-tab': PLAN_CAT, 'sizes-tab': SIZE_CAT, 'stains-tab': STAIN_CAT }; // 「持ち物」以外のページ
+const isPageCat = (value) => Object.values(PAGE_CATS).includes(value);
 const ALL_CAT = '';
 const NO_CAT = '未分類';
 const META_ID = 'meta:categories';
+const PLAN_ID = 'meta:floorplan';
+const isMetaId = (id) => [META_ID, PLAN_ID].includes(id);
 const SPEC_LABELS = {
   size_name: 'サイズ', style_name: 'スタイル', color_name: '色', pattern_name: 'パターン', set_name: 'セット', flavor_name: '味',
   number_of_items: '個数', unit_count: '数量', connector_type: 'コネクター', platform_for_display: '対応機種', capacity: '容量',
@@ -30,6 +36,8 @@ const itemsState = {
   sizes: [],
   stains: [],
   catOrder: [],
+  rooms: [], // 間取り
+  roomId: null, // 間取りから開いた部屋。その部屋のカテゴリの物だけを出す
   cat: load(ITEMS_CAT_KEY) || ALL_CAT,
   goodsCat: ALL_CAT, // 「持ち物」で最後に見ていたカテゴリ
   query: '',
@@ -41,11 +49,11 @@ let searchCache = new WeakMap();
 
 function resetItems() {
   itemEdit = null;
-  Object.assign(itemsState, { loaded: false, loading: false, error: '', items: [], sizes: [], stains: [], catOrder: [], goodsCat: ALL_CAT, query: '', selectedId: null, showDetail: false });
+  Object.assign(itemsState, { loaded: false, loading: false, error: '', items: [], sizes: [], stains: [], catOrder: [], rooms: [], roomId: null, goodsCat: ALL_CAT, query: '', selectedId: null, showDetail: false });
   clearPhotos();
   resetNotices();
   $('items-search').value = '';
-  for (const id of ['items-cats', 'items-list', 'items-detail', 'items-sizes']) $(id).replaceChildren();
+  for (const id of ['items-cats', 'items-list', 'items-detail', 'items-sizes', 'items-plan']) $(id).replaceChildren();
   if ($('category-dialog').open) $('category-dialog').close();
 }
 
@@ -89,12 +97,12 @@ async function loadItems() {
     ]);
     const meta = rows.find((row) => row.id === META_ID);
     itemsState.catOrder = (meta?.data?.order || []).filter((name) => typeof name === 'string' && name);
+    itemsState.rooms = readRooms(rows.find((row) => row.id === PLAN_ID)?.data);
     itemsState.stains = rows.filter((row) => isStainId(row.id)).map((row) => ({ ...row.data, id: row.id }));
-    itemsState.items = rows.filter((row) => row.id !== META_ID && !isStainId(row.id)).map((row) => withBody({ ...row.data, id: row.id, category: row.category || NO_CAT }));
+    itemsState.items = rows.filter((row) => !isMetaId(row.id) && !isStainId(row.id)).map((row) => withBody({ ...row.data, id: row.id, category: row.category || NO_CAT }));
     itemsState.sizes = sizes;
     sortItems();
-    if (![ALL_CAT, SIZE_CAT, STAIN_CAT, ...categoryNames()].includes(itemsState.cat)) setCat(ALL_CAT);
-    else setCat(itemsState.cat);
+    setCat(isPageCat(itemsState.cat) || categoryNames().includes(itemsState.cat) ? itemsState.cat : ALL_CAT);
     itemsState.loaded = true;
   } catch (error) {
     itemsState.error = error.message;
@@ -136,7 +144,8 @@ function sortItems() {
 
 function setCat(value) {
   itemsState.cat = value;
-  if (![SIZE_CAT, STAIN_CAT].includes(value)) itemsState.goodsCat = value;
+  itemsState.roomId = null;
+  if (!isPageCat(value)) itemsState.goodsCat = value;
   store(ITEMS_CAT_KEY, value);
 }
 
@@ -169,6 +178,10 @@ function renderEditStatus(edit) {
 
 // 選んでいる物・よごれの編集を始める（Ctrl+E）
 function startItemEdit() {
+  if (planMode()) {
+    editPlan();
+    return;
+  }
   if (itemEdit || !itemsState.loaded || itemsState.loading || sizesMode()) return;
   const find = (rows) => rows.find((row) => row.id === itemsState.selectedId);
   const stain = find(itemsState.stains);
@@ -235,9 +248,9 @@ async function selectItems() {
 
 // 「家」の中のページ（持ち物・サイズ・よごれ）を開く
 async function selectItemPage(page) {
-  if (page === activeItemPage() && !itemsState.query.trim()) return;
+  if (page === activeItemPage() && !itemsState.query.trim() && !itemsState.roomId) return;
   if (!(await leaveItemEdit())) return;
-  setCat({ 'sizes-tab': SIZE_CAT, 'stains-tab': STAIN_CAT }[page] ?? itemsState.goodsCat);
+  setCat(PAGE_CATS[page] ?? itemsState.goodsCat);
   clearItemSearch();
   itemsState.showDetail = false;
   renderItems();
@@ -255,8 +268,10 @@ const searchWords = () => itemsState.query.toLowerCase().split(/\s+/).filter(Boo
 
 function visibleItems() {
   const words = searchWords();
+  const room = activeRoom();
   return itemsState.items.filter((item) => {
     // 検索中は全カテゴリから探す
+    if (!words.length && room && !room.cats.includes(item.category)) return false;
     if (!words.length && itemsState.cat && item.category !== itemsState.cat) return false;
     const text = searchText(item);
     return words.every((word) => text.includes(word));
@@ -266,16 +281,19 @@ function visibleItems() {
 const sizesMode = () => itemsState.cat === SIZE_CAT && !itemsState.query.trim();
 const stainsMode = () => itemsState.cat === STAIN_CAT && !itemsState.query.trim();
 
-const activeItemPage = () => (sizesMode() ? 'sizes-tab' : stainsMode() ? 'stains-tab' : 'items-tab');
+const planMode = () => itemsState.cat === PLAN_CAT && !itemsState.query.trim();
+
+const activeItemPage = () => (itemsState.query.trim() ? 'items-tab' : Object.keys(PAGE_CATS).find((page) => PAGE_CATS[page] === itemsState.cat) || 'items-tab');
 
 /* 描画 */
 function renderItems() {
-  for (const id of ['items-tab', 'sizes-tab', 'stains-tab']) $(id).setAttribute('aria-selected', String(itemsActive && id === activeItemPage()));
+  for (const id of ['plan-tab', 'items-tab', 'sizes-tab', 'stains-tab']) $(id).setAttribute('aria-selected', String(itemsActive && id === activeItemPage()));
   renderNotice();
   renderSide();
   $('items').hidden = !itemsActive;
   const wasEditing = $('items').classList.contains('is-editing');
   $('items').classList.toggle('is-editing', isItemMarkdownEdit());
+  $('items').classList.toggle('is-planning', itemEdit?.kind === 'plan');
   if (!itemsActive) return;
   if (!itemsState.loaded && !itemsState.loading && !itemsState.error) {
     loadItems();
@@ -283,14 +301,18 @@ function renderItems() {
   }
 
   renderItemCats();
-  $('items-body').hidden = sizesMode();
-  $('items-sizes').hidden = !sizesMode();
+  const ready = itemsState.loaded && !itemsState.loading && !itemsState.error;
+  $('items-body').hidden = ready && (sizesMode() || planMode());
+  $('items-sizes').hidden = !ready || !sizesMode();
+  $('items-plan').hidden = !ready || !planMode();
+  $('items-add').hidden = planMode();
   $('items-cat-edit').hidden = activeItemPage() !== 'items-tab';
   $('items-body').classList.toggle('show-detail', itemsState.showDetail);
   for (const id of ['items-add', 'items-cat-edit', 'items-import', 'items-export']) $(id).disabled = !itemsState.loaded || itemsState.loading;
 
   if (itemsState.loading) renderItemsSkeleton();
   else if (itemsState.error) renderItemsMessage(`読み込めませんでした: ${itemsState.error}`);
+  else if (planMode()) renderPlan();
   else if (!itemsState.items.length && !itemsState.sizes.length && !itemsState.stains.length && !itemEdit) renderItemsMessage('まだデータがありません。「＋ 追加」で登録するか、メニューの「取り込み」で items.json・sizes.json・stains.json を選んでください。');
   else if (sizesMode()) renderSizes();
   else renderItemList();
@@ -303,6 +325,15 @@ function renderItemCats() {
   box.replaceChildren();
   if (activeItemPage() !== 'items-tab') return;
   const counts = categoryCounts();
+  const room = itemsState.query.trim() ? null : activeRoom();
+  if (room) {
+    const back = actionButton('', () => selectItemPage('plan-tab'), 'chip');
+    back.title = '間取りに戻る';
+    back.setAttribute('role', 'tab');
+    back.setAttribute('aria-selected', 'true');
+    back.append(el('span', null, `🗺️ ${room.name}`), el('span', 'chip-count', String(visibleItems().length)));
+    box.append(back);
+  }
   const chip = (value, label, count) => {
     const button = actionButton('', async () => {
       if (!(await leaveItemEdit())) return;
@@ -312,7 +343,7 @@ function renderItemCats() {
       renderItems();
     }, 'chip');
     button.setAttribute('role', 'tab');
-    button.setAttribute('aria-selected', String(itemsState.cat === value && !itemsState.query.trim()));
+    button.setAttribute('aria-selected', String(!room && itemsState.cat === value && !itemsState.query.trim()));
     button.append(el('span', null, label), el('span', 'chip-count', String(count)));
     box.append(button);
   };
@@ -332,6 +363,7 @@ function renderItemsMessage(message) {
   $('items-body').hidden = false;
   $('items-body').classList.remove('show-detail');
   $('items-sizes').hidden = true;
+  $('items-plan').hidden = true;
   $('items-list').replaceChildren(el('p', 'items-message', message));
   $('items-detail').replaceChildren();
 }
@@ -740,7 +772,7 @@ function itemForm(item) {
 
 function editItem(item) {
   const isNew = !item;
-  const base = item || { id: `custom:${crypto.randomUUID()}`, category: [ALL_CAT, SIZE_CAT, STAIN_CAT].includes(itemsState.cat) ? NO_CAT : itemsState.cat };
+  const base = item || { id: `custom:${crypto.randomUUID()}`, category: activeRoom()?.cats[0] || (itemsState.cat === ALL_CAT || isPageCat(itemsState.cat) ? NO_CAT : itemsState.cat) };
   const { form, fields, photo, values, read, body } = itemForm(base);
 
   const save = () => {
@@ -765,7 +797,7 @@ function editItem(item) {
       if (isNew) {
         // 追加した物が見える場所へ移る
         clearItemSearch();
-        if (itemsState.cat !== ALL_CAT) setCat(data.category);
+        if (itemsState.cat !== ALL_CAT || itemsState.roomId) setCat(data.category);
         return;
       }
       // 見ていた一覧にとどまり、隣の物を選ぶ
@@ -1094,7 +1126,7 @@ function moveItemsToCategory(from, to) {
 
 function checkCategoryName(name, current = null) {
   if (!name) return 'カテゴリ名を入力してください';
-  if (name === SIZE_CAT || name === STAIN_CAT || name === NO_CAT) return 'この名前は使えません';
+  if (isPageCat(name) || name === NO_CAT) return 'この名前は使えません';
   if (name !== current && categoryNames().includes(name)) return '同じ名前のカテゴリがあります';
   return '';
 }
@@ -1117,6 +1149,7 @@ function renameCategory(from, value) {
   changeCategories(async () => {
     await moveItemsToCategory(from, to);
     await saveCatOrder(order);
+    await relinkRooms(from, to);
     renamingCat = null;
   }, 'カテゴリ名を変更しました。');
 }
@@ -1137,6 +1170,7 @@ async function deleteCategory(name) {
   changeCategories(async () => {
     if (count) await moveItemsToCategory(name, NO_CAT);
     await saveCatOrder(order);
+    await relinkRooms(name);
     if (itemsState.cat === name) setCat(ALL_CAT);
   }, '削除しました。');
 }
@@ -1250,7 +1284,7 @@ async function replaceUrls(photoRows) {
   const changed = [];
   let left = 0;
   for (const row of await run(db.from('items').select('id, category, data'))) {
-    if (row.id === META_ID) continue;
+    if (isMetaId(row.id)) continue;
     const result = detachUrls(row.data, photos);
     left += result.left;
     if (result.changed) changed.push({ id: row.id, category: row.category, data: result.data, updated_at: now });
@@ -1274,8 +1308,9 @@ async function importItemFiles(files) {
   const replacing = photoRows?.some((row) => row.url);
 
   const stainCount = itemRows?.filter((row) => isStainId(row.id)).length;
-  const count = itemRows?.filter((row) => row.id !== META_ID).length - stainCount;
-  const parts = [itemRows && (count || !stainCount) && `物 ${count}件`, stainCount && `よごれ ${stainCount}件`, sizeRows && `サイズ ${sizeRows.length}行`, photoRows && `写真 ${photoRows.length}枚`].filter(Boolean);
+  const count = itemRows?.filter((row) => !isMetaId(row.id)).length - stainCount;
+  const hasPlan = itemRows?.some((row) => row.id === PLAN_ID);
+  const parts = [itemRows && (count || !(stainCount || hasPlan)) && `物 ${count}件`, stainCount && `よごれ ${stainCount}件`, hasPlan && '間取り', sizeRows && `サイズ ${sizeRows.length}行`, photoRows && `写真 ${photoRows.length}枚`].filter(Boolean);
   const warnings = [
     itemRows && '・同じデータは、画面で編集した内容もファイルの内容で上書きされます。',
     sizeRows && '・今のサイズ表はすべてファイルの内容に置き換わります。',
@@ -1322,6 +1357,7 @@ function downloadJson(name, rows) {
 async function exportItems() {
   const date = new Date().toLocaleDateString('sv-SE');
   const meta = itemsState.catOrder.length ? [{ id: META_ID, category: '', order: itemsState.catOrder }] : [];
+  if (itemsState.rooms.length) meta.push({ id: PLAN_ID, category: '', rooms: itemsState.rooms });
   downloadJson(`items-${date}.json`, [...itemsState.items, ...itemsState.stains.map((stain) => ({ ...stain, category: '' })), ...meta]);
   if (itemsState.sizes.length) downloadJson(`sizes-${date}.json`, itemsState.sizes.map(({ brand, kind, size, note }) => ({ brand, kind, size, note })));
   const ids = [...new Set([...itemsState.items, ...itemsState.stains].flatMap(photoIds))];
@@ -1336,7 +1372,7 @@ async function exportItems() {
 }
 
 $('menu-home').addEventListener('click', selectItems);
-for (const id of ['items-tab', 'sizes-tab', 'stains-tab']) $(id).addEventListener('click', () => selectItemPage(id));
+for (const id of ['plan-tab', 'items-tab', 'sizes-tab', 'stains-tab']) $(id).addEventListener('click', () => selectItemPage(id));
 $('items-add').addEventListener('click', async () => {
   if (!(await leaveItemEdit())) return;
   if (sizesMode()) editSize(null);

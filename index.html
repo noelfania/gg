@@ -75,6 +75,7 @@
     <nav class="tabbar">
       <div id="tabs" class="tabs" role="tablist">
         <button id="karaoke-tab" class="tab karaoke-tab" type="button" role="tab" aria-selected="false"><span class="tab-icon" aria-hidden="true">🎤</span><span class="tab-label">노래방</span></button>
+        <button id="plan-tab" class="tab items-tab" type="button" role="tab" aria-selected="false"><span class="tab-icon" aria-hidden="true">🗺️</span>間取り</button>
         <button id="items-tab" class="tab items-tab" type="button" role="tab" aria-selected="false">持ち物</button>
         <button id="sizes-tab" class="tab items-tab" type="button" role="tab" aria-selected="false"><span class="tab-icon" aria-hidden="true">👕</span>サイズ</button>
         <button id="stains-tab" class="tab items-tab" type="button" role="tab" aria-selected="false"><span class="tab-icon" aria-hidden="true">🧽</span>よごれ</button>
@@ -120,6 +121,7 @@
         <div id="items-list" class="items-list" role="listbox" aria-label="持ち物一覧"></div>
         <article id="items-detail" class="items-detail"></article>
       </div>
+      <div id="items-plan" class="items-plan" hidden></div>
       <div id="items-sizes" class="items-sizes" hidden></div>
     </section>
 
@@ -316,5 +318,6 @@
   <script src="photos.js"></script>
   <script src="items.js"></script>
   <script src="stains.js"></script>
+  <script src="floorplan.js"></script>
 </body>
 </html>
