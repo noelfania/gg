@@ -46,6 +46,11 @@
 
   <main id="app" class="app" hidden>
     <div id="notice" class="notice" role="status" hidden>
+      <div id="notice-pager" class="notice-pager" hidden>
+        <button id="notice-prev" type="button" aria-label="前のお知らせ">‹</button>
+        <span id="notice-count"></span>
+        <button id="notice-next" type="button" aria-label="次のお知らせ">›</button>
+      </div>
       <button id="notice-open" class="notice-text" type="button"></button>
       <button id="notice-done" type="button">交換した</button>
       <button id="notice-close" class="notice-close" type="button" aria-label="お知らせを隠す" title="次に開くまで隠す">×</button>

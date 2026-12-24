@@ -875,6 +875,7 @@ async function deleteItem(item) {
 /* 交換のお知らせ（画面の一番上の1行）。どのタブでも出す */
 let noticeRows = []; // 持ち物を読み込む前に使う、交換の時期がある物だけの一覧
 let noticeHidden = false;
+let noticeIndex = 0; // 見ているお知らせ（急ぐ順の何件目か）
 let noticeBusy = false;
 
 const today = () => new Date().toLocaleDateString('sv-SE');
@@ -884,6 +885,7 @@ const dueItems = () => ReplaceCycle.due(itemsState.loaded ? itemsState.items : n
 function resetNotices() {
   noticeRows = [];
   noticeHidden = false;
+  noticeIndex = 0;
   renderNotice();
 }
 
@@ -900,16 +902,22 @@ async function loadNotices() {
 
 function renderNotice() {
   const rows = dueItems();
-  $('notice').hidden = noticeHidden || !rows.length;
-  if (!rows.length) {
-    $('notice-open').replaceChildren();
-    return;
-  }
-  const { item, entry, next, days } = rows[0];
-  $('notice').classList.toggle('is-late', days < 0);
-  $('notice-open').textContent = `🔔 ${itemName(item)}の${entry.name}：${ReplaceCycle.daysText(days)}（${shortDate(next)}）${rows.length > 1 ? ` ほか${rows.length - 1}件` : ''}`;
+  noticeIndex = Math.max(0, Math.min(noticeIndex, rows.length - 1));
+  const row = rows[noticeIndex];
+  $('notice').hidden = noticeHidden || !row;
+  $('notice').classList.toggle('is-late', row?.days < 0);
+  $('notice-pager').hidden = rows.length < 2;
+  $('notice-count').textContent = `${noticeIndex + 1}/${rows.length}`;
+  $('notice-open').textContent = row ? `🔔 ${itemName(row.item)}の${row.entry.name}：${ReplaceCycle.daysText(row.days)}（${shortDate(row.next)}）` : '';
   $('notice-open').title = $('notice-open').textContent;
   $('notice-done').disabled = noticeBusy;
+}
+
+// 最後の次は最初に戻る
+function turnNotice(step) {
+  const { length } = dueItems();
+  if (length) noticeIndex = (noticeIndex + step + length) % length;
+  renderNotice();
 }
 
 // 交換した日を今日にする。DB の新しい内容を読み、その記録だけを書き換える
@@ -970,13 +978,15 @@ async function openItem(id) {
 }
 
 $('notice-open').addEventListener('click', () => {
-  const [first] = dueItems();
-  if (first) openItem(first.item.id);
+  const row = dueItems()[noticeIndex];
+  if (row) openItem(row.item.id);
 });
 $('notice-done').addEventListener('click', () => {
-  const [first] = dueItems();
-  if (first) markReplaced(first.item, first.entry);
+  const row = dueItems()[noticeIndex];
+  if (row) markReplaced(row.item, row.entry);
 });
+$('notice-prev').addEventListener('click', () => turnNotice(-1));
+$('notice-next').addEventListener('click', () => turnNotice(1));
 $('notice-close').addEventListener('click', () => {
   noticeHidden = true;
   renderNotice();

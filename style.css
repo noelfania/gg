@@ -193,9 +193,11 @@ kbd {
 /* 交換のお知らせ */
 .notice { display: flex; flex: none; align-items: center; gap: 8px; min-height: 38px; padding: 4px var(--gutter); background: var(--mark); color: var(--text); }
 .notice.is-late { background: var(--danger); color: var(--on-accent); }
-.notice button { height: 28px; font-size: 13px; }
+.notice button { flex: none; height: 28px; font-size: 13px; }
 .notice .notice-text { display: block; flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; }
 .notice .notice-text:hover { text-decoration: underline; }
+.notice-pager { display: flex; flex: none; align-items: center; gap: 2px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.notice .notice-pager button { width: 32px; padding: 0; border: 0; background: none; color: inherit; font-size: 20px; line-height: 1; }
 .notice .notice-close { width: 28px; padding: 0; border: 0; background: none; color: inherit; font-size: 16px; }
 
 /* 記法の欄（広い画面でマークダウンを編集している間） */
