@@ -15,7 +15,7 @@ let nextKey = 1;
 let tabs = [];
 let activeKey = null;
 let karaokeActive = false;
-let itemsActive = false; // 「持ち物」タブ（items.js）
+let itemsActive = false; // 「家」メニュー（items.js）
 let karaoke = newDoc();
 
 // 改行は標準（CommonMark）に合わせる。Enter 1回だけでは改行しない
@@ -194,13 +194,29 @@ function renderStatus() {
 }
 
 /* 画面 */
+// 上のメニュー（エンタメ・家・メモ）は、今の画面から決まる
+const activeMenu = () => (itemsActive ? 'home' : karaokeActive ? 'fun' : 'memo');
+
+function renderMenus() {
+  const menu = activeMenu();
+  for (const name of ['fun', 'home', 'memo']) {
+    if (name === menu) $(`menu-${name}`).setAttribute('aria-current', 'page');
+    else $(`menu-${name}`).removeAttribute('aria-current');
+  }
+  $('karaoke-tab').hidden = menu !== 'fun';
+  for (const id of ['items-tab', 'sizes-tab', 'stains-tab']) $(id).hidden = menu !== 'home';
+  $('add-tab').hidden = menu !== 'memo';
+}
+
 function renderTabs() {
+  renderMenus();
   document.querySelectorAll('.note-tab').forEach((el) => el.remove());
   for (const tab of tabs) {
     const button = document.createElement('button');
     const title = tabTitle(tab.content);
     button.type = 'button';
     button.className = 'tab note-tab';
+    button.hidden = activeMenu() !== 'memo';
     button.classList.toggle('dirty', isDirty(tab));
     button.setAttribute('role', 'tab');
     button.setAttribute('aria-selected', String(!karaokeActive && !itemsActive && tab.key === activeKey));
@@ -213,7 +229,6 @@ function renderTabs() {
   }
   $('karaoke-tab').setAttribute('aria-selected', String(karaokeActive));
   $('karaoke-tab').classList.toggle('dirty', isDirty(karaoke));
-  $('items-tab').setAttribute('aria-selected', String(itemsActive));
 }
 
 function scrollActiveTab() {
@@ -1256,7 +1271,8 @@ $('logout').addEventListener('click', async () => {
 /* エディタ */
 $('add-tab').addEventListener('click', async () => { if (await canLeave()) addTab(); });
 $('empty-add').addEventListener('click', addTab);
-$('karaoke-tab').addEventListener('click', async () => { if (activeDoc() !== karaoke && await canLeave()) selectKaraoke(); });
+for (const id of ['karaoke-tab', 'menu-fun']) $(id).addEventListener('click', async () => { if (activeDoc() !== karaoke && await canLeave()) selectKaraoke(); });
+$('menu-memo').addEventListener('click', async () => { if (activeMenu() !== 'memo' && await canLeave()) selectTab(activeKey); });
 $('edit').addEventListener('click', startEdit);
 $('karaoke-edit').addEventListener('click', startEdit);
 $('save').addEventListener('click', finishEdit);

@@ -52,6 +52,11 @@
     </div>
     <header class="header">
       <div class="brand"><span class="brand-mark" aria-hidden="true">m</span><span class="brand-name">mmm</span></div>
+      <nav id="menus" class="menus" aria-label="メニュー">
+        <button id="menu-fun" type="button"><span aria-hidden="true">🎮</span>エンタメ</button>
+        <button id="menu-home" type="button"><span aria-hidden="true">🏠</span>家</button>
+        <button id="menu-memo" type="button"><span aria-hidden="true">📝</span>メモ</button>
+      </nav>
       <button id="open-search" class="search-trigger" type="button" aria-label="メモを検索">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="m14 14 4 4"/></svg>
         <span class="search-label">メモを検索</span>
@@ -70,8 +75,9 @@
     <nav class="tabbar">
       <div id="tabs" class="tabs" role="tablist">
         <button id="karaoke-tab" class="tab karaoke-tab" type="button" role="tab" aria-selected="false"><span class="tab-icon" aria-hidden="true">🎤</span><span class="tab-label">노래방</span></button>
-        <button id="items-tab" class="tab items-tab" type="button" role="tab" aria-selected="false"><span class="tab-icon" aria-hidden="true">🏠</span><span class="tab-label">持ち物</span></button>
-        <span class="tab-separator" aria-hidden="true"></span>
+        <button id="items-tab" class="tab items-tab" type="button" role="tab" aria-selected="false">持ち物</button>
+        <button id="sizes-tab" class="tab items-tab" type="button" role="tab" aria-selected="false"><span class="tab-icon" aria-hidden="true">👕</span>サイズ</button>
+        <button id="stains-tab" class="tab items-tab" type="button" role="tab" aria-selected="false"><span class="tab-icon" aria-hidden="true">🧽</span>よごれ</button>
       </div>
       <button id="add-tab" class="add-tab" type="button" aria-label="新しいメモ" title="新しいメモ">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>

@@ -210,7 +210,11 @@ kbd {
 .md-side > button { width: 100%; height: 28px; font-size: 12px; }
 
 .header { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 var(--gutter); }
-.brand { display: flex; align-items: center; gap: 8px; margin-right: auto; font-weight: 700; font-size: 16px; letter-spacing: .02em; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; letter-spacing: .02em; }
+.menus { display: flex; gap: 4px; min-width: 0; margin: 0 auto 0 12px; }
+.menus button { gap: 6px; height: 36px; padding: 0 14px; border-color: transparent; background: none; color: var(--muted); font-size: 14px; white-space: nowrap; }
+.menus button:hover { background: var(--surface-2); color: var(--text); }
+.menus [aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 
 .search-trigger { width: 240px; justify-content: flex-start; height: 34px; color: var(--muted); background: var(--surface); }
 .search-trigger kbd { margin-left: auto; }
@@ -268,7 +272,6 @@ kbd {
 .karaoke-tab:hover { background: var(--karaoke-soft); color: var(--karaoke); }
 .karaoke-tab[aria-selected="true"] { border-color: transparent; background: var(--karaoke); color: #fff; }
 .karaoke-tab.dirty::after { background: currentColor; }
-.tab-separator { flex: none; width: 1px; height: 20px; margin: 0 4px; background: var(--line-strong); }
 
 .add-tab { flex: none; width: 34px; height: 34px; padding: 0; border-color: transparent; background: none; color: var(--muted); }
 .add-tab:hover { color: var(--accent); background: var(--accent-soft); }
@@ -500,7 +503,10 @@ dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); 
 
 @media (max-width: 640px) {
   :root { --gutter: 12px; }
-  .header { height: 52px; }
+  .header { gap: 8px; height: 52px; }
+  .brand-name { display: none; }
+  .menus { margin-left: 0; }
+  .menus button { gap: 3px; padding: 0 7px; font-size: 12.5px; }
   .search-trigger { width: auto; padding: 0 9px; }
   .search-trigger .search-label, .search-trigger kbd { display: none; }
   /* 入力欄とプレビューは「プレビュー」ボタンで切り替え、1つだけを画面いっぱいに出す */

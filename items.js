@@ -1,4 +1,4 @@
-/* 「持ち物」タブ: 買った物・サイズ・リビングポイントの表示と編集
+/* 「家」メニュー: 持ち物・サイズ・よごれの表示と編集
  * データは Supabase の items / sizes テーブル（RLS: 本人 + is_allowed()）。
  * - 物のカテゴリは items.category 列が正。data.category は保存のたびに合わせる
  * - カテゴリの並び順と空のカテゴリは、items の特別な行 META_ID に入れる（一覧・件数・検索には出さない）
@@ -31,6 +31,7 @@ const itemsState = {
   stains: [],
   catOrder: [],
   cat: load(ITEMS_CAT_KEY) || ALL_CAT,
+  goodsCat: ALL_CAT, // 「持ち物」で最後に見ていたカテゴリ
   query: '',
   selectedId: null,
   showDetail: false, // 狭い画面で詳細を表示中
@@ -40,7 +41,7 @@ let searchCache = new WeakMap();
 
 function resetItems() {
   itemEdit = null;
-  Object.assign(itemsState, { loaded: false, loading: false, error: '', items: [], sizes: [], stains: [], catOrder: [], query: '', selectedId: null, showDetail: false });
+  Object.assign(itemsState, { loaded: false, loading: false, error: '', items: [], sizes: [], stains: [], catOrder: [], goodsCat: ALL_CAT, query: '', selectedId: null, showDetail: false });
   clearPhotos();
   resetNotices();
   $('items-search').value = '';
@@ -93,6 +94,7 @@ async function loadItems() {
     itemsState.sizes = sizes;
     sortItems();
     if (![ALL_CAT, SIZE_CAT, STAIN_CAT, ...categoryNames()].includes(itemsState.cat)) setCat(ALL_CAT);
+    else setCat(itemsState.cat);
     itemsState.loaded = true;
   } catch (error) {
     itemsState.error = error.message;
@@ -134,6 +136,7 @@ function sortItems() {
 
 function setCat(value) {
   itemsState.cat = value;
+  if (![SIZE_CAT, STAIN_CAT].includes(value)) itemsState.goodsCat = value;
   store(ITEMS_CAT_KEY, value);
 }
 
@@ -230,6 +233,16 @@ async function selectItems() {
   scrollActiveTab();
 }
 
+// 「家」の中のページ（持ち物・サイズ・よごれ）を開く
+async function selectItemPage(page) {
+  if (page === activeItemPage() && !itemsState.query.trim()) return;
+  if (!(await leaveItemEdit())) return;
+  setCat({ 'sizes-tab': SIZE_CAT, 'stains-tab': STAIN_CAT }[page] ?? itemsState.goodsCat);
+  clearItemSearch();
+  itemsState.showDetail = false;
+  renderItems();
+}
+
 /* 絞り込み */
 function searchText(item) {
   if (!searchCache.has(item)) {
@@ -253,8 +266,11 @@ function visibleItems() {
 const sizesMode = () => itemsState.cat === SIZE_CAT && !itemsState.query.trim();
 const stainsMode = () => itemsState.cat === STAIN_CAT && !itemsState.query.trim();
 
+const activeItemPage = () => (sizesMode() ? 'sizes-tab' : stainsMode() ? 'stains-tab' : 'items-tab');
+
 /* 描画 */
 function renderItems() {
+  for (const id of ['items-tab', 'sizes-tab', 'stains-tab']) $(id).setAttribute('aria-selected', String(itemsActive && id === activeItemPage()));
   renderNotice();
   renderSide();
   $('items').hidden = !itemsActive;
@@ -269,6 +285,7 @@ function renderItems() {
   renderItemCats();
   $('items-body').hidden = sizesMode();
   $('items-sizes').hidden = !sizesMode();
+  $('items-cat-edit').hidden = activeItemPage() !== 'items-tab';
   $('items-body').classList.toggle('show-detail', itemsState.showDetail);
   for (const id of ['items-add', 'items-cat-edit', 'items-import', 'items-export']) $(id).disabled = !itemsState.loaded || itemsState.loading;
 
@@ -284,6 +301,7 @@ function renderItems() {
 function renderItemCats() {
   const box = $('items-cats');
   box.replaceChildren();
+  if (activeItemPage() !== 'items-tab') return;
   const counts = categoryCounts();
   const chip = (value, label, count) => {
     const button = actionButton('', async () => {
@@ -300,8 +318,6 @@ function renderItemCats() {
   };
   chip(ALL_CAT, 'すべて', itemsState.items.length);
   for (const name of categoryNames()) chip(name, name, counts.get(name) || 0);
-  chip(SIZE_CAT, '👕 サイズ', itemsState.sizes.length);
-  chip(STAIN_CAT, '🧽 よごれ', itemsState.stains.length);
   box.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
@@ -1319,7 +1335,8 @@ async function exportItems() {
   }
 }
 
-$('items-tab').addEventListener('click', selectItems);
+$('menu-home').addEventListener('click', selectItems);
+for (const id of ['items-tab', 'sizes-tab', 'stains-tab']) $(id).addEventListener('click', () => selectItemPage(id));
 $('items-add').addEventListener('click', async () => {
   if (!(await leaveItemEdit())) return;
   if (sizesMode()) editSize(null);
