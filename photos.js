@@ -170,7 +170,7 @@ async function removeUnusedPhotos(before) {
 /* 入力欄 */
 const imageFile = (transfer) => [...(transfer?.files || [])].find((file) => file.type.startsWith('image/'));
 
-// 写真を選ぶ・貼り付ける・消す欄。「保存」を押すまで DB には書かない
+// 写真を選ぶ・貼り付ける・消す欄。「完了」を押すまで DB には書かない
 function photoField(source, label = '写真', hint = '') {
   const original = { photo_id: source.photo_id, image_url: source.image_url };
   let current = original;
@@ -235,7 +235,7 @@ function photoField(source, label = '写真', hint = '') {
     }
   });
   const remove = actionButton('削除', async () => {
-    if (!(await confirmDialog('この写真を削除しますか？\n「保存」を押すと確定します。', { ok: '削除', danger: true }))) return;
+    if (!(await confirmDialog('この写真を削除しますか？\n「完了」を押すと確定します。', { ok: '削除', danger: true }))) return;
     turn += 1;
     added = null;
     current = {};

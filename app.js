@@ -16,7 +16,6 @@ let tabs = [];
 let activeKey = null;
 let karaokeActive = false;
 let itemsActive = false; // 「持ち物」タブ（items.js）
-let showPreview = false; // 狭い画面では入力欄とプレビューを切り替えて1つずつ表示する
 let karaoke = newDoc();
 
 // 改行は標準（CommonMark）に合わせる。Enter 1回だけでは改行しない
@@ -221,13 +220,18 @@ function scrollActiveTab() {
   document.querySelector('#tabs [aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
-function renderViewer(tab) {
-  $('viewer').innerHTML = renderMarkdown(tab.content);
-  $('viewer').querySelectorAll('li input[type="checkbox"]').forEach((box, index) => {
+// 表示画面のチェックボックスを押せるようにする（番号は toggleTask と同じ数え方）
+function enableTasks(node) {
+  node.querySelectorAll('li input[type="checkbox"]').forEach((box, index) => {
     box.disabled = false;
     box.dataset.task = String(index);
     box.setAttribute('aria-label', 'チェック');
   });
+}
+
+function renderViewer(tab) {
+  $('viewer').innerHTML = renderMarkdown(tab.content);
+  enableTasks($('viewer'));
 }
 
 function renderNote() {
@@ -244,15 +248,10 @@ function renderNote() {
   $('viewer').hidden = editing;
   $('guide').hidden = !editing;
   $('preview-toggle').hidden = !editing;
-  $('preview-toggle').textContent = showPreview ? '書く' : 'プレビュー';
-  $('preview-toggle').setAttribute('aria-pressed', String(showPreview));
-  $('editor').classList.toggle('show-preview', showPreview);
 
   if (editing) {
     if ($('source').value !== tab.content) $('source').value = tab.content;
-    $('preview').innerHTML = renderMarkdown(tab.content);
-    renderLines();
-    updateGuide();
+    noteEditor.refresh();
   } else {
     renderViewer(tab);
   }
@@ -451,18 +450,16 @@ function removeTab(tab) {
 }
 
 function startEdit() {
+  if (itemsActive) {
+    window.startItemEdit?.();
+    return;
+  }
   const doc = activeDoc();
   if (!doc || doc.mode === 'edit') return;
   doc.mode = 'edit';
-  showPreview = false;
+  noteEditor.setPreview(false);
   render();
   focusEditor();
-}
-
-function togglePreview() {
-  showPreview = !showPreview;
-  renderNote();
-  if (!showPreview) $('source').focus();
 }
 
 function finishEdit() {
@@ -471,7 +468,8 @@ function finishEdit() {
 }
 
 async function cancelEdit() {
-  if (activeDoc()?.mode === 'edit' && await leaveEdit()) render();
+  if (itemsActive) await window.cancelItemEdit?.();
+  else if (activeDoc()?.mode === 'edit' && await leaveEdit()) render();
 }
 
 function closeMenus() {
@@ -759,102 +757,176 @@ function markdownKeys(event) {
     toggleWrap(event.target, event.key.toLowerCase() === 'b' ? '**' : '_');
   }
 }
-$('source').addEventListener('keydown', markdownKeys);
 
-/* 行番号：入力欄の後ろに同じ文字を透明で重ね、折り返しても位置をそろえる */
-let shownLines = [];
-
-function renderLines() {
-  const box = $('source-lines');
-  const next = $('source').value.split('\n');
-  const prev = shownLines;
-  const shorter = Math.min(prev.length, next.length);
-  let head = 0;
-  while (head < shorter && prev[head] === next[head]) head++;
-  let tail = 0;
-  while (tail < shorter - head && prev[prev.length - 1 - tail] === next[next.length - 1 - tail]) tail++;
-
-  const rows = [...box.children].slice(head, prev.length - tail);
-  const after = box.children[prev.length - tail] || null;
-  const added = document.createDocumentFragment();
-  next.slice(head, next.length - tail).forEach((line, index) => {
-    const row = rows[index] || document.createElement('div');
-    row.textContent = line || '\u200b'; // 空行にも1行分の高さを持たせる
-    if (!rows[index]) added.append(row);
-  });
-  rows.slice(next.length - tail - head).forEach((row) => row.remove());
-  box.insertBefore(added, after);
-  shownLines = next;
-  syncLines();
-}
-
-function syncLines() {
-  $('source-lines').style.width = `${$('source').clientWidth}px`; // スクロールバーの分を除く
-  $('source-lines').style.transform = `translateY(${-$('source').scrollTop}px)`;
-}
-
-function markLines(issues, current) {
-  const rows = $('source-lines').children;
-  $('source-lines').querySelectorAll('.has-issue').forEach((row) => row.classList.remove('has-issue', 'is-current'));
-  for (const issue of issues) {
-    for (let line = issue.line; line <= (issue.endLine ?? issue.line); line++) {
-      rows[line]?.classList.add('has-issue');
-      if (issue === current) rows[line]?.classList.add('is-current');
-    }
-  }
-}
-
-function goToLine(line) {
-  const source = $('source');
-  const row = $('source-lines').children[line];
-  if (!row) return;
-  const end = shownLines.slice(0, line + 1).join('\n').length;
-  source.focus();
-  source.setSelectionRange(end, end);
-  const top = row.offsetTop;
-  if (top < source.scrollTop || top + row.offsetHeight > source.scrollTop + source.clientHeight) {
-    source.scrollTop = top - source.clientHeight / 3;
-  }
-}
-
-$('source').addEventListener('input', renderLines);
-$('source').addEventListener('scroll', syncLines);
-new ResizeObserver(syncLines).observe($('source'));
-
-/* 入力ガイド（判定は guide.js） */
+/* マークダウンの編集欄（メモと持ち物で共通）
+ * 入力欄・行番号・プレビュー・分割線・入力ガイドをつなぐ。判定は guide.js
+ * - 行番号は、入力欄の後ろに同じ文字を透明で重ね、折り返しても位置をそろえる
+ * - 狭い画面では入力欄とプレビューを切り替えて、1つずつ表示する */
 const GUIDE_DELAY = 200;
-let guideTimer = null;
-let composing = false;
-let guideIssue = null;
+const markdownEditors = new WeakMap(); // 入力欄 -> 編集欄
 
-function updateGuide() {
-  clearTimeout(guideTimer);
-  if (composing || $('guide').hidden) return;
-  const { issues, current, message } = MarkdownGuide.describe($('source').value, $('source').selectionStart);
-  guideIssue = current;
-  $('guide').textContent = message;
-  $('guide').title = message;
-  $('guide').disabled = !current;
-  $('guide').classList.toggle('is-warning', Boolean(current));
-  markLines(issues, current);
+function markdownEditor({ editor, source, lines, preview, divider, guide, toggle, drawPreview }) {
+  let shownLines = [];
+  let guideTimer = null;
+  let composing = false;
+  let guideIssue = null;
+
+  const syncLines = () => {
+    lines.style.width = `${source.clientWidth}px`; // スクロールバーの分を除く
+    lines.style.transform = `translateY(${-source.scrollTop}px)`;
+  };
+
+  const renderLines = () => {
+    const next = source.value.split('\n');
+    const prev = shownLines;
+    const shorter = Math.min(prev.length, next.length);
+    let head = 0;
+    while (head < shorter && prev[head] === next[head]) head++;
+    let tail = 0;
+    while (tail < shorter - head && prev[prev.length - 1 - tail] === next[next.length - 1 - tail]) tail++;
+
+    const rows = [...lines.children].slice(head, prev.length - tail);
+    const after = lines.children[prev.length - tail] || null;
+    const added = document.createDocumentFragment();
+    next.slice(head, next.length - tail).forEach((line, index) => {
+      const row = rows[index] || document.createElement('div');
+      row.textContent = line || '\u200b'; // 空行にも1行分の高さを持たせる
+      if (!rows[index]) added.append(row);
+    });
+    rows.slice(next.length - tail - head).forEach((row) => row.remove());
+    lines.insertBefore(added, after);
+    shownLines = next;
+    syncLines();
+  };
+
+  const markLines = (issues, current) => {
+    const rows = lines.children;
+    lines.querySelectorAll('.has-issue').forEach((row) => row.classList.remove('has-issue', 'is-current'));
+    for (const issue of issues) {
+      for (let line = issue.line; line <= (issue.endLine ?? issue.line); line++) {
+        rows[line]?.classList.add('has-issue');
+        if (issue === current) rows[line]?.classList.add('is-current');
+      }
+    }
+  };
+
+  const goToLine = (line) => {
+    const row = lines.children[line];
+    if (!row) return;
+    const end = shownLines.slice(0, line + 1).join('\n').length;
+    source.focus();
+    source.setSelectionRange(end, end);
+    const top = row.offsetTop;
+    if (top < source.scrollTop || top + row.offsetHeight > source.scrollTop + source.clientHeight) {
+      source.scrollTop = top - source.clientHeight / 3;
+    }
+  };
+
+  const updateGuide = () => {
+    clearTimeout(guideTimer);
+    if (composing || guide.hidden) return;
+    const { issues, current, message } = MarkdownGuide.describe(source.value, source.selectionStart);
+    guideIssue = current;
+    guide.textContent = message;
+    guide.title = message;
+    guide.disabled = !current;
+    guide.classList.toggle('is-warning', Boolean(current));
+    markLines(issues, current);
+  };
+
+  const scheduleGuide = () => {
+    clearTimeout(guideTimer);
+    guideTimer = setTimeout(updateGuide, GUIDE_DELAY);
+  };
+
+  const setPreview = (show) => {
+    editor.classList.toggle('show-preview', show);
+    toggle.textContent = show ? '書く' : 'プレビュー';
+    toggle.setAttribute('aria-pressed', String(show));
+  };
+
+  const setDragging = (on) => {
+    divider.classList.toggle('dragging', on);
+    editor.classList.toggle('dragging', on);
+  };
+
+  source.addEventListener('keydown', markdownKeys);
+  source.addEventListener('input', () => {
+    drawPreview(preview, source.value);
+    renderLines();
+    scheduleGuide();
+  });
+  source.addEventListener('scroll', syncLines);
+  source.addEventListener('compositionstart', () => { composing = true; });
+  source.addEventListener('compositionend', () => {
+    composing = false;
+    scheduleGuide();
+  });
+  new ResizeObserver(syncLines).observe(source);
+
+  guide.addEventListener('click', () => {
+    if (guideIssue) goToLine(guideIssue.line);
+  });
+  toggle.addEventListener('click', () => {
+    const show = !editor.classList.contains('show-preview');
+    setPreview(show);
+    if (show) return;
+    syncLines();
+    source.focus();
+  });
+
+  divider.addEventListener('pointerdown', (event) => {
+    divider.setPointerCapture(event.pointerId);
+    setDragging(true);
+  });
+  divider.addEventListener('pointermove', (event) => {
+    if (!divider.hasPointerCapture(event.pointerId)) return;
+    const box = editor.getBoundingClientRect();
+    setSplit(((event.clientX - box.left) / box.width) * 100);
+  });
+  divider.addEventListener('pointerup', () => setDragging(false));
+  divider.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft') setSplit(currentSplit() - 2);
+    if (event.key === 'ArrowRight') setSplit(currentSplit() + 2);
+  });
+
+  setPreview(false);
+  const api = {
+    setPreview,
+    updateGuide,
+    scheduleGuide,
+    // 入力欄の内容を、プレビュー・行番号・ガイドに反映する
+    refresh() {
+      drawPreview(preview, source.value);
+      renderLines();
+      updateGuide();
+    },
+    // 画面に残った内容を消す
+    clear() {
+      clearTimeout(guideTimer);
+      guideIssue = null;
+      source.value = '';
+      preview.replaceChildren();
+      guide.textContent = '';
+      guide.title = '';
+      renderLines();
+    },
+  };
+  markdownEditors.set(source, api);
+  return api;
 }
 
-function scheduleGuide() {
-  clearTimeout(guideTimer);
-  guideTimer = setTimeout(updateGuide, GUIDE_DELAY);
-}
+document.addEventListener('selectionchange', () => markdownEditors.get(document.activeElement)?.scheduleGuide());
 
-$('guide').addEventListener('click', () => {
-  if (guideIssue) goToLine(guideIssue.line);
-});
-$('source').addEventListener('input', scheduleGuide);
-$('source').addEventListener('compositionstart', () => { composing = true; });
-$('source').addEventListener('compositionend', () => {
-  composing = false;
-  scheduleGuide();
-});
-document.addEventListener('selectionchange', () => {
-  if (document.activeElement === $('source')) scheduleGuide();
+const noteEditor = markdownEditor({
+  editor: $('editor'),
+  source: $('source'),
+  lines: $('source-lines'),
+  preview: $('preview'),
+  divider: $('divider'),
+  guide: $('guide'),
+  toggle: $('preview-toggle'),
+  drawPreview: (node, text) => { node.innerHTML = renderMarkdown(text); },
 });
 
 /* 記法一覧。広い画面でマークダウンを編集している間は、右の欄に出したままにする */
@@ -1117,13 +1189,11 @@ async function isAllowed() {
 // ログアウト後、隠れた画面にメモの内容を残さない
 function clearScreen() {
   composition = null;
-  guideIssue = null;
   searchItems = [];
-  for (const id of ['source', 'karaoke-source', 'search-input']) $(id).value = '';
-  for (const id of ['preview', 'viewer', 'karaoke-links', 'search-results', 'guide', 'confirm-message']) $(id).replaceChildren();
-  $('guide').title = '';
+  noteEditor.clear();
+  for (const id of ['karaoke-source', 'search-input']) $(id).value = '';
+  for (const id of ['viewer', 'karaoke-links', 'search-results', 'confirm-message']) $(id).replaceChildren();
   resetDeleteDialog();
-  renderLines();
   renderTabs();
 }
 
@@ -1188,7 +1258,6 @@ $('add-tab').addEventListener('click', async () => { if (await canLeave()) addTa
 $('empty-add').addEventListener('click', addTab);
 $('karaoke-tab').addEventListener('click', async () => { if (activeDoc() !== karaoke && await canLeave()) selectKaraoke(); });
 $('edit').addEventListener('click', startEdit);
-$('preview-toggle').addEventListener('click', togglePreview);
 $('karaoke-edit').addEventListener('click', startEdit);
 $('save').addEventListener('click', finishEdit);
 $('karaoke-save').addEventListener('click', finishEdit);
@@ -1201,7 +1270,6 @@ $('source').addEventListener('input', () => {
   const tab = activeTab();
   if (!tab) return;
   tab.content = $('source').value;
-  $('preview').innerHTML = renderMarkdown(tab.content);
   renderTabs();
   renderStatus();
 });
@@ -1264,28 +1332,6 @@ function setSplit(percent, remember = true) {
 function currentSplit() {
   return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--split'));
 }
-
-$('divider').addEventListener('pointerdown', (event) => {
-  $('divider').setPointerCapture(event.pointerId);
-  $('divider').classList.add('dragging');
-  $('editor').classList.add('dragging');
-});
-
-$('divider').addEventListener('pointermove', (event) => {
-  if (!$('divider').hasPointerCapture(event.pointerId)) return;
-  const box = $('editor').getBoundingClientRect();
-  setSplit(((event.clientX - box.left) / box.width) * 100);
-});
-
-$('divider').addEventListener('pointerup', () => {
-  $('divider').classList.remove('dragging');
-  $('editor').classList.remove('dragging');
-});
-
-$('divider').addEventListener('keydown', (event) => {
-  if (event.key === 'ArrowLeft') setSplit(currentSplit() - 2);
-  if (event.key === 'ArrowRight') setSplit(currentSplit() + 2);
-});
 
 /* 画面の高さ：スマホのキーボードが開いたら、見えている範囲に合わせる（保存ボタンを画面の外に出さない） */
 const viewport = window.visualViewport;
