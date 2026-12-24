@@ -90,6 +90,12 @@ function renderStainDetail(detail) {
     detail.append(box);
   }
 
+  if (stain.why) {
+    const box = infoBox('🔬 なぜ落ちる？');
+    box.append(el('p', 'stain-why', stain.why));
+    detail.append(box);
+  }
+
   if (stain.avoid?.length) {
     const box = infoBox('⚠️ やってはいけないこと');
     box.classList.add('stain-avoid');
@@ -177,6 +183,7 @@ function editStain(stain) {
     place: optionSelect(stainPlaces().map((place) => [place, place]), stainPlace(base)),
     cause: textArea(base.cause, 2),
     steps: textArea((base.steps || []).join('\n'), 6),
+    why: textArea(base.why, 4),
     avoid: textArea((base.avoid || []).join('\n'), 4),
     image_caption: textInput(base.image_caption),
     art_base: optionSelect(artEntries(ART_BASES), base.art?.base || 'shirt'),
@@ -202,6 +209,7 @@ function editStain(stain) {
     pair(formField('よごれの名前', fields.name), formField('場所', fields.place)),
     formField('正体・効く洗剤', fields.cause),
     formField('落とし方', fields.steps, '1行に1手順'),
+    formField('なぜ落ちる？', fields.why, '汚れが落ちるしくみ'),
     formField('やってはいけないこと', fields.avoid, '1行に1つ'),
     picker,
     photo.node,
@@ -225,7 +233,7 @@ function editStain(stain) {
       return undefined;
     }
     const data = { ...base, category: '' };
-    for (const key of ['name', 'place', 'cause', 'image_caption', 'keywords', 'source']) data[key] = text(key);
+    for (const key of ['name', 'place', 'cause', 'why', 'image_caption', 'keywords', 'source']) data[key] = text(key);
     data.steps = fromLines(fields.steps.value);
     data.avoid = fromLines(fields.avoid.value);
     data.products = [...products.ids()];

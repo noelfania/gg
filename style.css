@@ -615,6 +615,7 @@ dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); 
 .items-detail > .item-box { margin-bottom: 12px; }
 .stain-steps, .stain-avoid ul { display: grid; gap: 8px; margin: 0; padding-left: 22px; font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
 .stain-steps li::marker { color: var(--accent); font-weight: 700; }
+.stain-why { margin: 0; font-size: 14px; line-height: 1.75; white-space: pre-line; overflow-wrap: anywhere; }
 .stain-avoid { border-color: var(--danger); }
 .stain-avoid h3 { color: var(--danger); }
 .stain-products { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
