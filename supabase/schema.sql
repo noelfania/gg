@@ -43,7 +43,7 @@ create policy "notes_owner_all" on public.notes
   using (auth.uid() = user_id and (select public.is_allowed()))
   with check (auth.uid() = user_id and (select public.is_allowed()));
 
--- 「내 물건」タブ: 買った物（items.json の 1件 = 1行、data に丸ごと）とサイズ表
+-- 「家」メニュー: 買った物・よごれ・間取り（1件 = 1行、内容は data）とサイズ表
 create table if not exists public.items (
   id text not null,
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,

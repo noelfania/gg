@@ -583,10 +583,11 @@ dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); 
 .item-back { display: none; }
 /* 左右の余白も背景で隠す */
 .detail-head { position: sticky; top: 0; z-index: 3; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 0 calc(-1 * var(--gutter)) 10px; padding: 14px var(--gutter) 10px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.detail-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+.detail-tag { padding: 2px 9px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 12px; white-space: nowrap; }
 .detail-head h2 { min-width: 0; margin: 0; font-size: 21px; line-height: 1.35; overflow-wrap: anywhere; }
 .item-actions { display: flex; flex: none; gap: 6px; }
 .items .danger-text, .category-list .danger-text { color: var(--danger); }
-.item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 14px; color: var(--muted); font-size: 13px; }
 .item-box { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .item-box h3 { margin: 0 0 10px; color: var(--muted); font-size: 12px; font-weight: 650; letter-spacing: .04em; }
 .item-source { margin: 6px 0 0; color: var(--muted); font-size: 11.5px; }
@@ -619,7 +620,7 @@ dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); 
 .stain-art { display: block; width: 100%; height: 100%; background: #eef1f5; }
 .stain-art svg { display: block; width: 100%; height: 100%; padding: 10%; }
 .stain-art g { stroke: none; }
-.stain-cause { margin: -6px 0 14px; font-size: 14px; font-weight: 600; white-space: pre-line; }
+.stain-cause { margin: 0 0 14px; font-size: 14px; font-weight: 600; white-space: pre-line; }
 .items-detail > .item-box { margin-bottom: 12px; }
 .stain-steps, .stain-avoid ul { display: grid; gap: 8px; margin: 0; padding-left: 22px; font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
 .stain-steps li::marker { color: var(--accent); font-weight: 700; }

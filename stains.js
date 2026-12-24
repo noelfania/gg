@@ -76,7 +76,7 @@ function renderStainDetail(detail) {
   const stain = itemsState.stains.find((other) => other.id === itemsState.selectedId);
   if (!stain) return;
 
-  detail.append(detailHead(stain.name, () => editStain(stain), () => deleteStain(stain)), el('p', 'item-meta', stainPlace(stain)));
+  detail.append(detailHead(stain.name, stainPlace(stain), () => editStain(stain), () => deleteStain(stain)));
   if (stain.cause) detail.append(el('p', 'stain-cause', stain.cause));
 
   if (stain.steps?.length) {

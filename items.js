@@ -519,10 +519,12 @@ function detailActions(onEdit, onDelete) {
   return actions;
 }
 
-// 名前と操作のボタン。詳細を下へ送っても上に残る
-function detailHead(name, onEdit, onDelete) {
+// 名前と印（カテゴリ・場所）、操作のボタン。詳細を下へ送っても上に残る
+function detailHead(name, tag, onEdit, onDelete) {
   const head = el('header', 'detail-head');
-  head.append(el('h2', null, name), detailActions(onEdit, onDelete));
+  const title = el('div', 'detail-title');
+  title.append(el('h2', null, name), el('span', 'detail-tag', tag));
+  head.append(title, detailActions(onEdit, onDelete));
   return head;
 }
 
@@ -541,9 +543,7 @@ function renderItemDetail() {
   const item = itemsState.items.find((other) => other.id === itemsState.selectedId);
   if (!item) return;
 
-  const meta = el('p', 'item-meta');
-  meta.textContent = [item.brand, item.category].filter(Boolean).join(' · ');
-  detail.append(detailHead(itemName(item), () => editItem(item), () => deleteItem(item)), meta);
+  detail.append(detailHead(itemName(item), item.category, () => editItem(item), () => deleteItem(item)));
   if (item.replace?.length) detail.append(replaceBox(item));
   if (item.body == null) {
     detail.append(boneLines()); // 説明がまだ届いていない
