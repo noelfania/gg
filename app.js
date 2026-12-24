@@ -517,9 +517,9 @@ async function loadNotes() {
   const last = load(LAST_KEY);
   karaokeActive = last === 'karaoke';
   itemsActive = last === 'items';
-  activeKey = tabs[tabs.length - 1]?.key ?? null;
+  // 最後に保存したメモを開く。同じ時刻なら新しく作った方
+  activeKey = tabs.reduce((latest, tab) => (latest && latest.savedAt > tab.savedAt ? latest : tab), null)?.key ?? null;
   render();
-  scrollActiveTab();
 }
 
 function persist(doc, content) {
@@ -1247,6 +1247,7 @@ async function showApp() {
   }
   $('loading').hidden = true;
   $('app').hidden = false;
+  scrollActiveTab(); // 隠れている間はスクロールできない
   focusEditor();
   loadNotices(); // items.js
 }
