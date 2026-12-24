@@ -22,6 +22,13 @@ let karaoke = newDoc();
 // 改行は標準（CommonMark）に合わせる。Enter 1回だけでは改行しない
 marked.setOptions({ gfm: true, breaks: false });
 
+// 文中のリンクは新しいタブで開き、書きかけの画面を残す（ページ内の # リンクは除く）
+DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+  if (node.nodeName !== 'A' || !node.hasAttribute('href') || node.getAttribute('href').startsWith('#')) return;
+  node.setAttribute('target', '_blank');
+  node.setAttribute('rel', 'noopener noreferrer');
+});
+
 /* ドキュメント（メモ・노래방共通） */
 function newDoc(fields = {}) {
   return {
