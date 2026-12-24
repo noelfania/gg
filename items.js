@@ -683,6 +683,44 @@ function drawBody(node, text) {
   });
 }
 
+// 新しい物の説明に、はじめから入れておくひな形
+const ITEM_TEMPLATE = `- ブランド: 
+- 分類: 
+- 元の商品名: 
+
+## 使い方
+
+## お手入れ
+
+## 💡 こんなとき
+
+## 仕様
+
+## メモ
+`;
+
+// ひな形のうち、何も書かなかった行と見出しを除く。自分で書いた行は変えない
+function withoutBlankTemplate(body) {
+  const blank = new Set(ITEM_TEMPLATE.split('\n').map((line) => line.trim()).filter(Boolean));
+  const lines = body.split('\n');
+  const isUnused = (line, index) => {
+    if (!blank.has(line.trim())) return false;
+    if (!line.startsWith('#')) return true;
+    const next = lines.slice(index + 1).find((other) => other.trim());
+    return next === undefined || /^#{1,2}\s/.test(next);
+  };
+  const kept = [];
+  let skipping = false; // 除いた見出しの下の空行も除く
+  lines.forEach((line, index) => {
+    if (isUnused(line, index)) skipping = line.startsWith('#');
+    else if (line.trim() || !skipping) {
+      skipping = false;
+      kept.push(line);
+    }
+  });
+  return kept.join('\n').replace(/^(?:[ \t]*\n)+/, '').trimEnd();
+}
+
 // 説明の編集欄。メモと同じ部品（app.js の markdownEditor）に、写真の貼り付けを足す。写真は保存するまで DB に書かない
 function markdownField(value) {
   const source = el('textarea', 'source');
@@ -690,7 +728,7 @@ function markdownField(value) {
   source.spellcheck = false;
   source.autocomplete = 'off';
   source.setAttribute('aria-label', '説明（マークダウン）');
-  source.placeholder = '- ブランド: \n\n## 使い方\n\n## 💡 こんなとき\n\nどうするか';
+  source.placeholder = ITEM_TEMPLATE;
   source.setSelectionRange(0, 0);
   const lines = el('div', 'source-lines');
   lines.setAttribute('aria-hidden', 'true');
@@ -807,7 +845,7 @@ function replaceField(entries) {
   };
 }
 
-function itemForm(item) {
+function itemForm(item, isNew) {
   const form = el('form', 'item-form is-markdown');
   form.noValidate = true;
   const category = el('select');
@@ -816,7 +854,7 @@ function itemForm(item) {
   const fields = { name: textInput(itemName(item) === item.id ? '' : itemName(item)), category };
   enableHangul(fields.name);
   const photo = photoField(item);
-  const initialBody = item.body ?? '';
+  const initialBody = isNew ? ITEM_TEMPLATE : item.body ?? '';
   const body = markdownField(initialBody);
   const shownBody = body.source.value; // 改行コードは入力欄でそろえられる
   const cycle = replaceField(item.replace || []);
@@ -838,6 +876,7 @@ function itemForm(item) {
     delete data.url; // 以前の商品ページ URL は使わない
     photo.apply(data);
     data.body = body.source.value === shownBody ? initialBody : body.source.value.trimEnd();
+    if (isNew) data.body = withoutBlankTemplate(data.body);
     data.brand = brandFromBody(data.body);
     const { entries, field, message } = cycle.read();
     if (!entries) {
@@ -855,7 +894,7 @@ function editItem(item) {
   if (item && item.body == null) return; // 説明が届く前に保存すると、説明が消える
   const isNew = !item;
   const base = item || { id: `custom:${crypto.randomUUID()}`, category: activeRoom()?.cats[0] || (itemsState.cat === ALL_CAT || isPageCat(itemsState.cat) ? NO_CAT : itemsState.cat) };
-  const { form, fields, photo, values, read, body } = itemForm(base);
+  const { form, fields, photo, values, read, body } = itemForm(base, isNew);
 
   const save = () => {
     const { data, photos, field, message } = read();
@@ -889,6 +928,10 @@ function editItem(item) {
   };
 
   const edit = openDetailForm({ id: base.id, form, photo, values, save, isNew, title: isNew ? '物を追加' : '編集', focus: isNew ? fields.name : body.source, body });
+  if (isNew) {
+    const end = ITEM_TEMPLATE.indexOf('\n'); // 名前の次は、ブランドから書ける
+    body.source.setSelectionRange(end, end);
+  }
 }
 
 // 編集フォームを開く（物・よごれ共通）。body（説明の編集欄）がある物は、メモと同じく画面いっぱいに出す
