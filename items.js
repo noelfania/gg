@@ -6,7 +6,8 @@
  * - 「よごれ」（汚れ別の落とし方）は items の id が stain: の行。表示と編集は stains.js
  * - 写真は photo_id だけを持ち、本体は photos テーブル（photos.js）
  * - 物の説明は data.body（マークダウン）。表示・編集・検索はこれだけを使う
- *   body のない古い形式のデータ（spec・usage・tips など）は、読み込むときに変換する。元の項目は消さずに残す
+ *   body のない古い形式のデータ（spec・usage・tips など）は、読み込み・取り込みのときに変換し、元の項目は外す
+ * - 先に一覧に要る項目だけを読んで見せ、説明は後から届く。届くまで編集はできない
  * - 交換の時期は data.replace = [{ name, every, unit, last }]（計算は replace.js）
  * - 「取り込み」「書き出し」は design/items.json・sizes.json・photos.json と同じ形式 */
 
@@ -29,7 +30,8 @@ const SPEC_LABELS = {
 };
 
 const itemsState = {
-  loaded: false,
+  loaded: false, // 説明まで読み終えた
+  listed: false, // 一覧に要る項目だけ読めた
   loading: false,
   error: '',
   items: [],
@@ -47,9 +49,12 @@ const itemsState = {
 let itemEdit = null; // 編集中: { kind: 'item' | 'size', id, node, values(), initial, saving, save() }
 let searchCache = new WeakMap();
 
+let loadTurn = 0; // 読んでいる間にログアウト・読み直しをしたら、古い結果を捨てる
+
 function resetItems() {
+  loadTurn += 1;
   itemEdit = null;
-  Object.assign(itemsState, { loaded: false, loading: false, error: '', items: [], sizes: [], stains: [], catOrder: [], rooms: [], roomId: null, goodsCat: ALL_CAT, query: '', selectedId: null, showDetail: false });
+  Object.assign(itemsState, { loaded: false, listed: false, loading: false, error: '', items: [], sizes: [], stains: [], catOrder: [], rooms: [], roomId: null, goodsCat: ALL_CAT, query: '', selectedId: null, showDetail: false });
   clearPhotos();
   resetNotices();
   $('items-search').value = '';
@@ -86,29 +91,48 @@ async function runOne(query) {
   if (!rows.length) throw new Error('対象のデータが見つかりません。ページを再読み込みしてください');
 }
 
+const LIST_COLUMNS = 'id, category, name:data->>name, brand:data->>brand, photo_id:data->>photo_id, group:data->group, replace:data->replace';
+
 async function loadItems() {
-  itemsState.loading = true;
-  itemsState.error = '';
+  loadTurn += 1;
+  const turn = loadTurn;
+  Object.assign(itemsState, { loading: true, loaded: false, listed: false, error: '' });
   renderItems();
   try {
-    const [rows, sizes] = await Promise.all([
-      run(db.from('items').select('id, category, data')),
+    const goods = (columns) => run(db.from('items').select(columns).not('id', 'like', 'stain:%').not('id', 'like', 'meta:%'));
+    const full = goods('id, category, data');
+    full.catch(() => {}); // 失敗は下の await で受ける
+    const [list, stains, metas, sizes] = await Promise.all([
+      goods(LIST_COLUMNS),
+      run(db.from('items').select('id, data').like('id', 'stain:%')),
+      run(db.from('items').select('id, data').like('id', 'meta:%')),
       run(db.from('sizes').select('id, brand, kind, size, note').order('id')),
     ]);
-    const meta = rows.find((row) => row.id === META_ID);
-    itemsState.catOrder = (meta?.data?.order || []).filter((name) => typeof name === 'string' && name);
-    itemsState.rooms = readRooms(rows.find((row) => row.id === PLAN_ID)?.data);
-    itemsState.stains = rows.filter((row) => isStainId(row.id)).map((row) => ({ ...row.data, id: row.id }));
-    itemsState.items = rows.filter((row) => !isMetaId(row.id) && !isStainId(row.id)).map((row) => withBody({ ...row.data, id: row.id, category: row.category || NO_CAT }));
+    if (turn !== loadTurn) return;
+    const meta = (id) => metas.find((row) => row.id === id)?.data;
+    itemsState.catOrder = (meta(META_ID)?.order || []).filter((name) => typeof name === 'string' && name);
+    itemsState.rooms = readRooms(meta(PLAN_ID));
+    itemsState.stains = stains.map((row) => ({ ...row.data, id: row.id }));
+    itemsState.items = list.map((row) => ({ ...row, category: row.category || NO_CAT }));
     itemsState.sizes = sizes;
     sortItems();
     setCat(isPageCat(itemsState.cat) || categoryNames().includes(itemsState.cat) ? itemsState.cat : ALL_CAT);
+    itemsState.listed = true;
+    renderItems();
+
+    const rows = await full;
+    if (turn !== loadTurn) return;
+    itemsState.items = rows.map((row) => ({ ...withBody(row.data), id: row.id, category: row.category || NO_CAT }));
+    sortItems();
     itemsState.loaded = true;
   } catch (error) {
+    if (turn !== loadTurn) return;
     itemsState.error = error.message;
   }
   itemsState.loading = false;
+  const top = $('items-list').scrollTop;
   renderItems();
+  $('items-list').scrollTop = top;
 }
 
 async function saveCatOrder(order) {
@@ -259,7 +283,7 @@ async function selectItemPage(page) {
 /* 絞り込み */
 function searchText(item) {
   if (!searchCache.has(item)) {
-    searchCache.set(item, [item.name, item.brand, item.category, item.body.replace(BODY_PHOTO, ' ')].join(' ').toLowerCase());
+    searchCache.set(item, [item.name, item.brand, item.category, (item.body || '').replace(BODY_PHOTO, ' ')].join(' ').toLowerCase());
   }
   return searchCache.get(item);
 }
@@ -309,7 +333,7 @@ function renderItems() {
   $('items-body').classList.toggle('show-detail', itemsState.showDetail);
   for (const id of ['items-add', 'items-cat-edit', 'items-import', 'items-export']) $(id).disabled = !itemsState.loaded || itemsState.loading;
 
-  if (itemsState.loading) renderItemsSkeleton();
+  if (itemsState.loading && !itemsState.listed) renderItemsSkeleton();
   else if (itemsState.error) renderItemsMessage(`読み込めませんでした: ${itemsState.error}`);
   else if (planMode()) renderPlan();
   else if (!itemsState.items.length && !itemsState.sizes.length && !itemsState.stains.length && !itemEdit) renderItemsMessage('まだデータがありません。「＋ 追加」で登録するか、メニューの「取り込み」で items.json・sizes.json・stains.json を選んでください。');
@@ -351,19 +375,23 @@ function renderItemCats() {
   box.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
+const bone = (className) => el('i', `skeleton ${className}`);
+
+function boneLines() {
+  const box = el('div', 'skeleton-lines');
+  box.append(...['skeleton-line-wide', '', 'skeleton-line-medium', '', 'skeleton-line-short'].map((name) => bone(`skeleton-line ${name}`)));
+  return box;
+}
+
 // 読み込む間、開いているページと同じ形のスケルトンを出す
 function renderItemsSkeleton() {
-  const bone = (className) => el('i', `skeleton ${className}`);
-  const lines = () => ['skeleton-line-wide', '', 'skeleton-line-medium', '', 'skeleton-line-short'].map((name) => bone(`skeleton-line ${name}`));
   if (activeItemPage() === 'items-tab' && !itemsState.loaded) $('items-cats').replaceChildren(...Array.from({ length: 6 }, () => bone('skeleton-chip')));
   if (planMode()) {
     const body = el('div', 'plan-body');
     body.append(bone('skeleton-plan'));
     $('items-plan').replaceChildren(body);
   } else if (sizesMode()) {
-    const box = el('div', 'skeleton-lines');
-    box.append(...lines(), ...lines());
-    $('items-sizes').replaceChildren(box);
+    $('items-sizes').replaceChildren(boneLines());
   } else {
     $('items-list').replaceChildren(...Array.from({ length: 12 }, () => {
       const tile = el('div', 'item-tile');
@@ -372,9 +400,7 @@ function renderItemsSkeleton() {
       tile.append(bone('skeleton-thumb'), text);
       return tile;
     }));
-    const box = el('div', 'skeleton-lines');
-    box.append(...lines());
-    $('items-detail').replaceChildren(box);
+    $('items-detail').replaceChildren(boneLines());
   }
 }
 
@@ -396,7 +422,7 @@ function listGroups() {
   return [{ title: '🧽 よごれ', rows: stains }, { title: '🏠 持ち物', rows: items }].filter((group) => group.rows.length);
 }
 
-const tipCount = (item) => (item.body.match(/^#{1,6}\s+💡/gmu) || []).length;
+const tipCount = (item) => (item.body?.match(/^#{1,6}\s+💡/gmu) || []).length;
 
 function itemTile(item) {
   const tile = actionButton('', () => selectItem(item.id, true), 'item-tile');
@@ -463,7 +489,9 @@ function detailActions(onEdit, onDelete) {
     itemsState.showDetail = false;
     $('items-body').classList.remove('show-detail');
   }, 'item-back'));
-  actions.append(actionButton('編集', onEdit), actionButton('削除', onDelete, 'danger-text'));
+  const buttons = [actionButton('編集', onEdit), actionButton('削除', onDelete, 'danger-text')];
+  for (const button of buttons) button.disabled = !itemsState.loaded || itemsState.loading;
+  actions.append(...buttons);
   return actions;
 }
 
@@ -493,6 +521,10 @@ function renderItemDetail() {
   head.append(meta);
   detail.append(head);
   if (item.replace?.length) detail.append(replaceBox(item));
+  if (item.body == null) {
+    detail.append(boneLines()); // 説明がまだ届いていない
+    return;
+  }
   if (!item.body.trim()) return;
   const body = el('article', 'markdown item-body');
   drawBody(body, item.body);
@@ -571,8 +603,14 @@ function escapeMarkdown(text) {
     .replace(/^(\d{1,9})([.)])(?=\s|$)/, '$1\\$2')).join('\\\n').replace(/^\\\n/gm, '\n');
 }
 
-// 古い形式のデータに、項目から作った説明を付ける
-const withBody = (item) => (typeof item.body === 'string' ? item : { ...item, body: itemToMarkdown(item) });
+// 古い形式の項目を説明（body）にまとめ、元の項目は外す
+const OLD_FIELDS = ['title', 'subcategory', 'usage', 'care', 'tips', 'my_size', 'spec', 'features', 'notes', 'info_source', 'description', 'amazon_category', 'source', 'status'];
+
+function withBody(item) {
+  const body = typeof item.body === 'string' ? item.body : itemToMarkdown(item);
+  const kept = Object.fromEntries(Object.entries(item).filter(([key]) => !OLD_FIELDS.includes(key)));
+  return { ...kept, name: itemName(item), body };
+}
 
 function itemToMarkdown(item) {
   const parts = [];
@@ -790,6 +828,7 @@ function itemForm(item) {
 }
 
 function editItem(item) {
+  if (item && item.body == null) return; // 説明が届く前に保存すると、説明が消える
   const isNew = !item;
   const base = item || { id: `custom:${crypto.randomUUID()}`, category: activeRoom()?.cats[0] || (itemsState.cat === ALL_CAT || isPageCat(itemsState.cat) ? NO_CAT : itemsState.cat) };
   const { form, fields, photo, values, read, body } = itemForm(base);
@@ -899,7 +938,7 @@ let noticeBusy = false;
 
 const today = () => new Date().toLocaleDateString('sv-SE');
 const shortDate = (date) => date.slice(5).split('-').map(Number).join('/');
-const dueItems = () => ReplaceCycle.due(itemsState.loaded ? itemsState.items : noticeRows, today());
+const dueItems = () => ReplaceCycle.due(itemsState.listed ? itemsState.items : noticeRows, today());
 
 function resetNotices() {
   noticeRows = [];
@@ -929,7 +968,7 @@ function renderNotice() {
   $('notice-count').textContent = `${noticeIndex + 1}/${rows.length}`;
   $('notice-open').textContent = row ? `🔔 ${itemName(row.item)}の${row.entry.name}：${ReplaceCycle.daysText(row.days)}（${shortDate(row.next)}）` : '';
   $('notice-open').title = $('notice-open').textContent;
-  $('notice-done').disabled = noticeBusy;
+  $('notice-done').disabled = noticeBusy || itemsState.loading; // 読んでいる途中に変えると、古い内容に戻って見える
 }
 
 // 最後の次は最初に戻る
@@ -941,7 +980,7 @@ function turnNotice(step) {
 
 // 交換した日を今日にする。DB の新しい内容を読み、その記録だけを書き換える
 async function markReplaced(item, entry) {
-  if (noticeBusy) return;
+  if (noticeBusy || itemsState.loading) return;
   if (itemEdit?.id === item.id) {
     toast('この物は編集中です。編集画面で「前回の交換日」を変えてください', { error: true });
     return;
@@ -1331,7 +1370,7 @@ async function importItemFiles(files) {
     if (!Array.isArray(rows) || !rows.length) continue;
     if (rows.every((row) => row?.brand && row.kind)) sizeRows = rows;
     else if (rows.every((row) => isPhotoId(row?.id) && isPhotoData(row.data))) photoRows = [...(photoRows || []), ...rows];
-    else if (rows.every((row) => row?.id && 'category' in row)) itemRows = [...(itemRows || []), ...rows]; // items.json と stains.json を一緒に選べる
+    else if (rows.every((row) => row?.id && 'category' in row)) itemRows = [...(itemRows || []), ...rows.map((row) => (isMetaId(row.id) || isStainId(row.id) ? row : withBody(row)))]; // items.json と stains.json を一緒に選べる
   }
   if (!itemRows && !sizeRows && !photoRows) throw new Error('items.json・stains.json・sizes.json・photos.json の形式ではありません');
   const replacing = photoRows?.some((row) => row.url);
@@ -1348,7 +1387,7 @@ async function importItemFiles(files) {
   if (!(await confirmDialog(`${parts.join('と')}を取り込みますか？\n${warnings.join('\n')}`, { ok: '取り込み', danger: true }))) return;
 
   // 終わるまで編集できないようにする
-  itemsState.loading = true;
+  Object.assign(itemsState, { loading: true, listed: false });
   renderItems();
   try {
     if (photoRows) await importPhotos(photoRows, itemRows);
