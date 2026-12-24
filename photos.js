@@ -72,21 +72,27 @@ const photoObserver = 'IntersectionObserver' in window ? new IntersectionObserve
   }
 }) : null;
 
-// source は photo_id（移行前は image_url）を持つデータ。写真がなければ fallback() か頭文字を出す
+// source は photo_id（移行前は image_url）を持つデータ。読み込む間はスケルトン、写真がなければ fallback() か頭文字を出す
 function photoImage(source, alt, className, fallback) {
   const wrap = el('div', className);
-  const showFallback = () => wrap.replaceChildren(fallback ? fallback() : el('span', 'item-initial', (alt || '?').trim().charAt(0)));
+  const setLoading = (on) => wrap.classList.toggle('is-loading', on);
+  const showFallback = () => {
+    setLoading(false);
+    wrap.replaceChildren(fallback ? fallback() : el('span', 'item-initial', (alt || '?').trim().charAt(0)));
+  };
   const show = (src) => {
     const img = document.createElement('img');
     img.alt = '';
     img.loading = 'lazy';
     img.referrerPolicy = 'no-referrer';
     img.addEventListener('error', showFallback, { once: true });
+    img.addEventListener('load', () => setLoading(false), { once: true });
     img.src = src;
     wrap.replaceChildren(img);
   };
   const id = source?.photo_id;
   if (isPhotoId(id)) {
+    setLoading(!photoCache.get(id));
     const start = () => loadPhoto(id).then((data) => (data ? show(data) : showFallback()), showFallback);
     if (photoCache.get(id)) show(photoCache.get(id));
     else if (photoObserver) {

@@ -301,10 +301,9 @@ function renderItems() {
   }
 
   renderItemCats();
-  const ready = itemsState.loaded && !itemsState.loading && !itemsState.error;
-  $('items-body').hidden = ready && (sizesMode() || planMode());
-  $('items-sizes').hidden = !ready || !sizesMode();
-  $('items-plan').hidden = !ready || !planMode();
+  $('items-body').hidden = sizesMode() || planMode();
+  $('items-sizes').hidden = !sizesMode();
+  $('items-plan').hidden = !planMode();
   $('items-add').hidden = planMode();
   $('items-cat-edit').hidden = activeItemPage() !== 'items-tab';
   $('items-body').classList.toggle('show-detail', itemsState.showDetail);
@@ -352,11 +351,31 @@ function renderItemCats() {
   box.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
+// 読み込む間、開いているページと同じ形のスケルトンを出す
 function renderItemsSkeleton() {
-  const list = $('items-list');
-  list.replaceChildren();
-  for (let i = 0; i < 9; i += 1) list.append(el('div', 'item-tile skeleton'));
-  $('items-detail').replaceChildren();
+  const bone = (className) => el('i', `skeleton ${className}`);
+  const lines = () => ['skeleton-line-wide', '', 'skeleton-line-medium', '', 'skeleton-line-short'].map((name) => bone(`skeleton-line ${name}`));
+  if (activeItemPage() === 'items-tab' && !itemsState.loaded) $('items-cats').replaceChildren(...Array.from({ length: 6 }, () => bone('skeleton-chip')));
+  if (planMode()) {
+    const body = el('div', 'plan-body');
+    body.append(bone('skeleton-plan'));
+    $('items-plan').replaceChildren(body);
+  } else if (sizesMode()) {
+    const box = el('div', 'skeleton-lines');
+    box.append(...lines(), ...lines());
+    $('items-sizes').replaceChildren(box);
+  } else {
+    $('items-list').replaceChildren(...Array.from({ length: 12 }, () => {
+      const tile = el('div', 'item-tile');
+      const text = el('span', 'item-tile-text');
+      text.append(bone('skeleton-line'), bone('skeleton-line skeleton-line-short'));
+      tile.append(bone('skeleton-thumb'), text);
+      return tile;
+    }));
+    const box = el('div', 'skeleton-lines');
+    box.append(...lines());
+    $('items-detail').replaceChildren(box);
+  }
 }
 
 function renderItemsMessage(message) {

@@ -166,10 +166,11 @@ kbd {
 .login-card button { width: 100%; height: 40px; }
 
 /* 初期読み込み */
-.loading { display: flex; flex-direction: column; height: 100%; padding: 12px 0 20px; }
-.loading-header, .loading-actions, .loading-tabs, .loading-toolbar { display: flex; align-items: center; gap: 8px; }
-.loading-header { justify-content: space-between; height: 44px; padding: 0 var(--gutter); }
-.loading-tabs { height: 48px; padding: 0 var(--gutter); }
+.loading { display: flex; flex-direction: column; height: 100%; padding: 0 0 20px; }
+.loading-header, .loading-menus, .loading-actions, .loading-tabs, .loading-toolbar { display: flex; align-items: center; gap: 8px; }
+.loading-header { height: 56px; padding: 0 var(--gutter); }
+.loading-menus { flex: 1; min-width: 0; margin-left: 12px; }
+.loading-tabs { height: 44px; padding: 0 var(--gutter) 10px; }
 .loading-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; border-block: 1px solid var(--line); background: var(--surface); }
 .loading-toolbar { justify-content: space-between; height: 48px; padding: 0 12px; border-bottom: 1px solid var(--line); }
 .loading-content { display: grid; align-content: start; gap: 18px; padding: 28px; }
@@ -177,6 +178,11 @@ kbd {
 .skeleton-brand { width: 90px; height: 28px; }
 .skeleton-search { width: 220px; height: 34px; }
 .skeleton-icon { width: 32px; height: 32px; }
+.skeleton-menu { width: 88px; height: 36px; }
+.skeleton-chip { flex: none; width: 84px; height: 30px; border-radius: 999px; }
+.skeleton-thumb { aspect-ratio: 1; border-radius: 0; }
+.skeleton-plan { width: 100%; aspect-ratio: 4 / 3; }
+.skeleton-lines { display: grid; gap: 16px; }
 .skeleton-tab { width: 96px; height: 32px; }
 .skeleton-button { width: 64px; height: 32px; }
 .skeleton-status { width: 120px; height: 14px; }
@@ -506,6 +512,11 @@ dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); 
 @media (max-width: 640px) {
   :root { --gutter: 12px; }
   .header { gap: 8px; height: 52px; }
+  .loading-header { height: 52px; }
+  .loading-menus { margin-left: 0; }
+  .skeleton-brand { width: 28px; }
+  .skeleton-menu { width: 56px; }
+  .skeleton-search { width: 36px; }
   .brand-name { display: none; }
   .menus { margin-left: 0; }
   .menus button { gap: 3px; padding: 0 7px; font-size: 12.5px; }
@@ -549,7 +560,6 @@ dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); 
 .items-body { display: grid; flex: 1; grid-template-columns: minmax(280px, 38%) minmax(0, 1fr); min-height: 0; }
 .items-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); grid-auto-rows: max-content; align-content: start; gap: 10px; padding: 14px; border-right: 1px solid var(--line); background: var(--bg); overflow: auto; }
 .item-tile { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; height: auto; white-space: normal; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); text-align: left; overflow: hidden; transition: border-color .15s, box-shadow .15s; }
-.item-tile.skeleton { height: 170px; border: 0; }
 .item-tile:hover { border-color: var(--line-strong); box-shadow: var(--shadow); }
 .item-tile[aria-selected="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .item-thumb { display: grid; place-items: center; aspect-ratio: 1; background: #fff; overflow: hidden; }
@@ -574,6 +584,10 @@ dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); 
 .item-source { margin: 6px 0 0; color: var(--muted); font-size: 11.5px; }
 
 /* 写真 */
+/* 写真が届くまで。枠ごとの背景より優先する */
+.is-loading.is-loading { background: linear-gradient(90deg, var(--surface-2) 25%, var(--line) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: skeleton-shimmer 1.4s ease-in-out infinite; }
+.is-loading > img { opacity: 0; }
+.body-photo-image.is-loading { min-height: 150px; }
 .photo-link { display: inline; height: auto; padding: 0; border: 0; background: none; color: var(--accent); font-size: inherit; }
 .photo-link:hover { background: none; text-decoration: underline; }
 .photo-box { display: flex; align-items: center; gap: 14px; padding: 10px; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); }
