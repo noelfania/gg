@@ -3,7 +3,7 @@
  * - 写真は上書きしない。差し替えは新しい id で保存し、使わなくなった古い写真を消す
  * - image_url は移行前のデータ用。photos.json の取り込みで photo_id に置き換わる */
 
-const PHOTO_MAX_SIDE = 400;
+const PHOTO_MAX_SIDE = 250;
 const PHOTO_MAX_LENGTH = 1000000; // photos.data の check と同じ
 const PHOTO_BATCH = 20;
 const PHOTO_DATA = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$/;
@@ -124,7 +124,7 @@ async function openPhoto(source, caption) {
 $('photo-dialog').addEventListener('click', () => $('photo-dialog').close());
 
 /* 保存・削除 */
-// 長い辺を 400px までにして、写真データの文字列にする
+// 長い辺を PHOTO_MAX_SIDE までにして、写真データの文字列にする
 async function shrinkImage(blob) {
   let bitmap;
   try {

@@ -1332,16 +1332,14 @@ $('items-list').addEventListener('keydown', async (event) => {
 });
 
 /* 取り込み・書き出し（items.json, stains.json, sizes.json, photos.json） */
-// 写真を保存する。リンクから作った写真（url つき）は、使っている所がある分だけ
+// 写真を保存する。同じ id の写真は上書きする。リンクから作った写真（url つき）は、使っている所がある分だけ
 async function importPhotos(photoRows, itemRows) {
   const stored = await run(db.from('items').select('id, category, data'));
   const sources = [...stored.map((row) => row.data), ...(itemRows || [])].flatMap((data) => [data, ...(data?.tips || []), ...bodyPhotoIds(data).map((id) => ({ photo_id: id }))]);
   const used = new Set(sources.flatMap((source) => [source?.photo_id, source?.image_url]).filter(Boolean));
   const rows = photoRows.filter((row) => !row.url || used.has(row.url) || used.has(row.id));
   for (let i = 0; i < rows.length; i += PHOTO_BATCH) {
-    const part = rows.slice(i, i + PHOTO_BATCH);
-    const saved = new Set((await run(db.from('photos').select('id').in('id', part.map((row) => row.id)))).map((row) => row.id));
-    await savePhotos(part.filter((row) => !saved.has(row.id))); // 途中で止まっても、続きから入れられる
+    await savePhotos(rows.slice(i, i + PHOTO_BATCH));
   }
 }
 
@@ -1381,6 +1379,7 @@ async function importItemFiles(files) {
   const parts = [itemRows && (count || !(stainCount || hasPlan)) && `物 ${count}件`, stainCount && `よごれ ${stainCount}件`, hasPlan && '間取り', sizeRows && `サイズ ${sizeRows.length}行`, photoRows && `写真 ${photoRows.length}枚`].filter(Boolean);
   const warnings = [
     itemRows && '・同じデータは、画面で編集した内容もファイルの内容で上書きされます。',
+    photoRows && '・同じ写真は、ファイルの写真で上書きされます。',
     sizeRows && '・今のサイズ表はすべてファイルの内容に置き換わります。',
     replacing && '・リンクの写真を、保存した写真に置き換えます。商品ページの URL は消えます。ほかの内容はそのままです。',
   ].filter(Boolean);
