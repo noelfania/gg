@@ -1068,113 +1068,164 @@ document.querySelectorAll('.hangul-toggle').forEach(wireHangulButton);
 let searchItems = [];
 let searchIndex = 0;
 
-function appendHighlighted(el, text, query) {
-  if (!query) {
-    el.textContent = text;
-    return;
-  }
+const SEARCH_LIMIT = 20; // 種類ごとに出す件数
+const splitWords = (text) => text.toLowerCase().split(/\s+/).filter(Boolean);
+const hasWords = (text, words) => words.every((word) => text.toLowerCase().includes(word));
+
+function appendHighlighted(el, text, words) {
   const lower = text.toLowerCase();
   let from = 0;
-  let at = lower.indexOf(query);
-  while (at !== -1) {
-    el.append(text.slice(from, at));
+  while (from < text.length) {
+    let at = -1;
+    let size = 0;
+    for (const word of words) {
+      const found = lower.indexOf(word, from);
+      if (found !== -1 && (at === -1 || found < at || (found === at && word.length > size))) [at, size] = [found, word.length];
+    }
+    if (at === -1) break;
     const mark = document.createElement('mark');
-    mark.textContent = text.slice(at, at + query.length);
-    el.append(mark);
-    from = at + query.length;
-    at = lower.indexOf(query, from);
+    mark.textContent = text.slice(at, at + size);
+    el.append(text.slice(from, at), mark);
+    from = at + size;
   }
   el.append(text.slice(from));
 }
 
-function snippetAround(line, query) {
-  const text = line.trim();
-  const at = text.toLowerCase().indexOf(query);
-  return at > 40 ? `…${text.slice(at - 30)}` : text;
+// 検索語が入っている行を、一致した所が見えるように切り出す
+function snippetFor(content, words) {
+  if (!words.length) return '';
+  const lines = content.split('\n');
+  const line = lines.find((text) => hasWords(text, words)) ?? lines.find((text) => words.some((word) => text.toLowerCase().includes(word)));
+  const text = (line ?? '').trim();
+  const at = Math.min(...words.map((word) => text.toLowerCase().indexOf(word)).filter((index) => index >= 0));
+  return at > 40 && at < Infinity ? `…${text.slice(at - 30)}` : text;
+}
+
+function searchDocs(title, docs, words) {
+  const rows = docs
+    .filter(({ doc, name }) => hasWords(`${name}\n${doc.content}`, words))
+    .map(({ doc, name }) => ({ key: doc.key ?? 'karaoke', title: name, snippet: snippetFor(doc.content, words), open: () => openSearchDoc(doc) }));
+  return { title, rows };
+}
+
+async function openSearchDoc(doc) {
+  if (doc === activeDoc() || !(await canLeave())) return;
+  if (doc === karaoke) selectKaraoke();
+  else selectTab(doc.key);
+}
+
+// 種類ごとの結果。今見ているメニューのものを先に出す
+function searchGroups(words) {
+  const groups = {
+    memo: [searchDocs('📝 メモ', [...tabs].reverse().map((tab) => ({ doc: tab, name: tabTitle(tab.content) })), words)],
+    home: words.length ? window.searchHome?.(words) || [] : [],
+    fun: [searchDocs('🎮 エンタメ', [{ doc: karaoke, name: '🎤 노래방' }], words)],
+  };
+  const menu = activeMenu();
+  return [menu, ...Object.keys(groups).filter((name) => name !== menu)].flatMap((name) => groups[name]);
+}
+
+function searchLine(className, text) {
+  const li = document.createElement('li');
+  li.className = className;
+  li.setAttribute('role', 'presentation');
+  li.textContent = text;
+  return li;
+}
+
+function searchRow(row, index, words) {
+  const li = document.createElement('li');
+  li.setAttribute('role', 'option');
+  if (row.thumb) {
+    li.className = 'has-thumb';
+    li.append(row.thumb());
+  }
+  const part = (className, text) => {
+    const span = document.createElement('span');
+    span.className = className;
+    appendHighlighted(span, text, words);
+    li.append(span);
+  };
+  part('title', row.title);
+  if (row.side) part('side', row.side);
+  if (row.snippet) part('snippet', row.snippet);
+  li.addEventListener('click', () => chooseSearch(index));
+  li.addEventListener('mousemove', () => {
+    if (searchIndex === index) return;
+    searchIndex = index;
+    updateSearchSelection();
+  });
+  return li;
 }
 
 function renderSearch() {
-  const query = $('search-input').value.trim().toLowerCase();
-  const docs = [
-    { doc: karaoke, title: '🎤 노래방' },
-    ...[...tabs].reverse().map((tab) => ({ doc: tab, title: tabTitle(tab.content) })),
-  ];
-
-  searchItems = [];
-  for (const { doc, title } of docs) {
-    if (!query) {
-      searchItems.push({ doc, title, snippet: '' });
-      continue;
-    }
-    const line = doc.content.split('\n').find((text) => text.toLowerCase().includes(query));
-    if (line || title.toLowerCase().includes(query)) {
-      searchItems.push({ doc, title, snippet: line ? snippetAround(line, query) : '' });
-    }
-  }
-  searchIndex = Math.min(searchIndex, Math.max(searchItems.length - 1, 0));
-
+  const words = splitWords($('search-input').value);
   const list = $('search-results');
   list.replaceChildren();
-  if (!searchItems.length) {
-    const none = document.createElement('li');
-    none.className = 'none';
-    none.textContent = '見つかりませんでした';
-    list.append(none);
-    return;
+  searchItems = [];
+  for (const { title, rows, note } of searchGroups(words)) {
+    if (!rows.length && !note) continue;
+    list.append(searchLine('group', title));
+    const shown = words.length ? rows.slice(0, SEARCH_LIMIT) : rows;
+    for (const row of shown) list.append(searchRow(row, searchItems.push(row) - 1, words));
+    if (shown.length < rows.length) list.append(searchLine('note', `ほか${rows.length - shown.length}件。ことばを足すと絞り込めます`));
+    if (note) list.append(searchLine('note', note));
   }
-  searchItems.forEach((item, index) => {
-    const li = document.createElement('li');
-    li.setAttribute('role', 'option');
-    li.setAttribute('aria-selected', String(index === searchIndex));
-    const title = document.createElement('span');
-    title.className = 'title';
-    appendHighlighted(title, item.title, query);
-    li.append(title);
-    if (item.snippet) {
-      const snippet = document.createElement('span');
-      snippet.className = 'snippet';
-      appendHighlighted(snippet, item.snippet, query);
-      li.append(snippet);
-    }
-    li.addEventListener('click', () => chooseSearch(index));
-    li.addEventListener('mousemove', () => {
-      if (searchIndex === index) return;
-      searchIndex = index;
-      updateSearchSelection();
-    });
-    list.append(li);
-  });
+  if (!list.childElementCount) list.append(searchLine('note', '見つかりませんでした'));
+  searchIndex = Math.min(searchIndex, Math.max(searchItems.length - 1, 0));
+  updateSearchSelection();
+}
+
+// 「家」のデータが届いたら、選んでいる行を変えずに結果を足す
+function refreshSearch() {
+  if (!$('search-dialog').open) return;
+  const key = searchItems[searchIndex]?.key;
+  const top = $('search-results').scrollTop;
+  renderSearch();
+  const index = searchItems.findIndex((row) => row.key === key);
+  if (index > 0) {
+    searchIndex = index;
+    updateSearchSelection();
+  }
+  $('search-results').scrollTop = top;
 }
 
 function updateSearchSelection() {
-  [...$('search-results').children].forEach((li, index) => {
+  $('search-results').querySelectorAll('[role="option"]').forEach((li, index) => {
     li.setAttribute('aria-selected', String(index === searchIndex));
     if (index === searchIndex) li.scrollIntoView({ block: 'nearest' });
   });
 }
 
-async function chooseSearch(index) {
-  const item = searchItems[index];
-  if (!item) return;
+function chooseSearch(index) {
+  const row = searchItems[index];
+  if (!row) return;
   $('search-dialog').close();
-  if (item.doc === activeDoc() || !(await canLeave())) return;
-  if (item.doc === karaoke) selectKaraoke();
-  else selectTab(item.doc.key);
+  row.open();
 }
+
+let searchLoaded = false; // この検索で「家」のデータを読み始めた
 
 function openSearch() {
   closeMenus();
   $('search-input').value = '';
   searchIndex = 0;
-  renderSearch();
+  searchLoaded = false;
   $('search-dialog').showModal();
+  renderSearch();
+  $('search-results').scrollTop = 0;
   $('search-input').focus();
 }
 
 $('open-search').addEventListener('click', openSearch);
 $('search-input').addEventListener('input', () => {
   searchIndex = 0;
+  if (!searchLoaded && $('search-input').value.trim()) {
+    searchLoaded = true;
+    window.loadHome?.();
+  }
   renderSearch();
+  $('search-results').scrollTop = 0;
 });
 $('search-input').addEventListener('keydown', (event) => {
   if (event.isComposing) return;
@@ -1208,6 +1259,7 @@ function clearScreen() {
   noteEditor.clear();
   for (const id of ['karaoke-source', 'search-input']) $(id).value = '';
   for (const id of ['viewer', 'karaoke-links', 'search-results', 'confirm-message']) $(id).replaceChildren();
+  if ($('search-dialog').open) $('search-dialog').close();
   resetDeleteDialog();
   renderTabs();
 }

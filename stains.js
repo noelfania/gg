@@ -53,34 +53,31 @@ function stainGroups() {
     .filter((group) => group.rows.length);
 }
 
-function visibleStains() {
-  const words = searchWords();
-  return itemsState.stains.filter((stain) => {
-    const text = [stain.name, stain.place, stain.cause, stain.keywords, ...(stain.steps || [])].join(' ').toLowerCase();
-    return words.every((word) => text.includes(word));
-  });
-}
+const findStains = (words) => itemsState.stains.filter((stain) => hasWords([stain.name, stain.place, stain.cause, stain.keywords, ...(stain.steps || [])].join(' '), words));
 
 /* 詳細 */
 function openStainProduct(item) {
   setCat(item.category);
-  clearItemSearch();
   itemsState.selectedId = item.id;
   itemsState.showDetail = true;
   renderItems();
   selectItem(item.id, true); // 一覧の位置も合わせる
 }
 
+function openStain(id) {
+  setCat(STAIN_CAT);
+  itemsState.selectedId = id;
+  itemsState.showDetail = true;
+  renderItems();
+  selectItem(id, true); // 一覧の位置も合わせる
+}
+
 function renderStainDetail(detail) {
   const stain = itemsState.stains.find((other) => other.id === itemsState.selectedId);
   if (!stain) return;
 
-  const head = el('header', 'item-head');
-  const top = el('div', 'item-head-top');
-  top.append(el('h2', null, stain.name), detailActions(() => editStain(stain), () => deleteStain(stain)));
-  head.append(top, el('p', 'item-meta', stainPlace(stain)));
-  if (stain.cause) head.append(el('p', 'stain-cause', stain.cause));
-  detail.append(head);
+  detail.append(detailHead(stain.name, () => editStain(stain), () => deleteStain(stain)), el('p', 'item-meta', stainPlace(stain)));
+  if (stain.cause) detail.append(el('p', 'stain-cause', stain.cause));
 
   if (stain.steps?.length) {
     const box = infoBox('落とし方');
@@ -249,11 +246,6 @@ function editStain(stain) {
       await removeUnusedPhotos(stain);
       itemsState.selectedId = data.id;
       itemsState.showDetail = true;
-      // 検索に合わなくなったら、よごれの一覧へ移る
-      if (!stainsMode() && !visibleStains().includes(data)) {
-        clearItemSearch();
-        setCat(STAIN_CAT);
-      }
     }, isNew ? '追加しました。' : '保存しました。');
   };
 

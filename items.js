@@ -42,7 +42,6 @@ const itemsState = {
   roomId: null, // 間取りから開いた部屋。その部屋のカテゴリの物だけを出す
   cat: load(ITEMS_CAT_KEY) || ALL_CAT,
   goodsCat: ALL_CAT, // 「持ち物」で最後に見ていたカテゴリ
-  query: '',
   selectedId: null,
   showDetail: false, // 狭い画面で詳細を表示中
 };
@@ -54,10 +53,9 @@ let loadTurn = 0; // 読んでいる間にログアウト・読み直しをし�
 function resetItems() {
   loadTurn += 1;
   itemEdit = null;
-  Object.assign(itemsState, { loaded: false, listed: false, loading: false, error: '', items: [], sizes: [], stains: [], catOrder: [], rooms: [], roomId: null, goodsCat: ALL_CAT, query: '', selectedId: null, showDetail: false });
+  Object.assign(itemsState, { loaded: false, listed: false, loading: false, error: '', items: [], sizes: [], stains: [], catOrder: [], rooms: [], roomId: null, goodsCat: ALL_CAT, selectedId: null, showDetail: false });
   clearPhotos();
   resetNotices();
-  $('items-search').value = '';
   for (const id of ['items-cats', 'items-list', 'items-detail', 'items-sizes', 'items-plan']) $(id).replaceChildren();
   if ($('category-dialog').open) $('category-dialog').close();
 }
@@ -119,6 +117,7 @@ async function loadItems() {
     setCat(isPageCat(itemsState.cat) || categoryNames().includes(itemsState.cat) ? itemsState.cat : ALL_CAT);
     itemsState.listed = true;
     renderItems();
+    refreshSearch();
 
     const rows = await full;
     if (turn !== loadTurn) return;
@@ -133,6 +132,7 @@ async function loadItems() {
   const top = $('items-list').scrollTop;
   renderItems();
   $('items-list').scrollTop = top;
+  refreshSearch();
 }
 
 async function saveCatOrder(order) {
@@ -171,11 +171,6 @@ function setCat(value) {
   itemsState.roomId = null;
   if (!isPageCat(value)) itemsState.goodsCat = value;
   store(ITEMS_CAT_KEY, value);
-}
-
-function clearItemSearch() {
-  itemsState.query = '';
-  $('items-search').value = '';
 }
 
 /* 編集中の保護 */
@@ -272,15 +267,14 @@ async function selectItems() {
 
 // 「家」の中のページ（持ち物・サイズ・よごれ）を開く
 async function selectItemPage(page) {
-  if (page === activeItemPage() && !itemsState.query.trim() && !itemsState.roomId) return;
+  if (page === activeItemPage() && !itemsState.roomId) return;
   if (!(await leaveItemEdit())) return;
   setCat(PAGE_CATS[page] ?? itemsState.goodsCat);
-  clearItemSearch();
   itemsState.showDetail = false;
   renderItems();
 }
 
-/* 絞り込み */
+/* 絞り込み・検索 */
 function searchText(item) {
   if (!searchCache.has(item)) {
     searchCache.set(item, [item.name, item.brand, item.category, (item.body || '').replace(BODY_PHOTO, ' ')].join(' ').toLowerCase());
@@ -288,26 +282,63 @@ function searchText(item) {
   return searchCache.get(item);
 }
 
-const searchWords = () => itemsState.query.toLowerCase().split(/\s+/).filter(Boolean);
-
 function visibleItems() {
-  const words = searchWords();
   const room = activeRoom();
   return itemsState.items.filter((item) => {
-    // 検索中は全カテゴリから探す
-    if (!words.length && room && !room.cats.includes(item.category)) return false;
-    if (!words.length && itemsState.cat && item.category !== itemsState.cat) return false;
-    const text = searchText(item);
-    return words.every((word) => text.includes(word));
+    if (room && !room.cats.includes(item.category)) return false;
+    return !itemsState.cat || item.category === itemsState.cat;
   });
 }
 
-const sizesMode = () => itemsState.cat === SIZE_CAT && !itemsState.query.trim();
-const stainsMode = () => itemsState.cat === STAIN_CAT && !itemsState.query.trim();
+// 検索の窓（app.js）から呼ばれる。まだ読んでいなければ読み始める
+function loadHome() {
+  if (!itemsState.loaded && !itemsState.loading) loadItems();
+}
 
-const planMode = () => itemsState.cat === PLAN_CAT && !itemsState.query.trim();
+// 検索の窓に出す、よごれ・持ち物・サイズの結果。開いているページのものを先に、名前に合うものを上に出す
+function searchHome(words) {
+  if (itemsState.error) return [{ title: '🏠 家', rows: [], note: `読み込めませんでした: ${itemsState.error}` }];
+  if (!itemsState.listed) return [{ title: '🏠 家', rows: [], note: '読み込み中…' }];
+  const byName = (rows, name) => {
+    const inName = (row) => hasWords(name(row), words);
+    return [...rows.filter(inName), ...rows.filter((row) => !inName(row))];
+  };
+  const stains = byName(findStains(words), (stain) => stain.name).map((stain) => ({
+    key: stain.id,
+    title: stain.name,
+    side: stainPlace(stain),
+    snippet: stain.cause || '',
+    thumb: () => stainImage(stain, 'search-thumb stain-thumb'),
+    open: () => openHome(() => openStain(stain.id)),
+  }));
+  const items = byName(itemsState.items.filter((item) => hasWords(searchText(item), words)), itemName).map((item) => ({
+    key: item.id,
+    title: itemName(item),
+    side: item.category,
+    snippet: hasWords(itemName(item), words) ? item.brand || '' : snippetFor((item.body || '').replace(BODY_PHOTO, ' '), words),
+    thumb: () => photoImage(item, itemName(item), 'search-thumb'),
+    open: () => openItem(item.id),
+  }));
+  const sizes = itemsState.sizes.filter((row) => hasWords([row.brand, row.kind, row.size, row.note].join(' '), words)).map((row) => ({
+    key: `size:${row.id}`,
+    title: `${row.brand} ${row.kind}`,
+    side: row.size,
+    snippet: row.note || '',
+    open: () => openHome(() => openSize(row.id)),
+  }));
+  const groups = [
+    ['stains-tab', { title: '🧽 よごれ', rows: stains }],
+    ['items-tab', { title: '🏠 持ち物', rows: items, note: itemsState.loaded ? '' : '説明を読み込み中…' }],
+    ['sizes-tab', { title: '👕 サイズ', rows: sizes }],
+  ];
+  const isOpen = ([page]) => itemsActive && page === activeItemPage();
+  return [...groups.filter(isOpen), ...groups.filter((group) => !isOpen(group))].map(([, group]) => group);
+}
 
-const activeItemPage = () => (itemsState.query.trim() ? 'items-tab' : Object.keys(PAGE_CATS).find((page) => PAGE_CATS[page] === itemsState.cat) || 'items-tab');
+const sizesMode = () => itemsState.cat === SIZE_CAT;
+const stainsMode = () => itemsState.cat === STAIN_CAT;
+const planMode = () => itemsState.cat === PLAN_CAT;
+const activeItemPage = () => Object.keys(PAGE_CATS).find((page) => PAGE_CATS[page] === itemsState.cat) || 'items-tab';
 
 /* 描画 */
 function renderItems() {
@@ -348,7 +379,7 @@ function renderItemCats() {
   box.replaceChildren();
   if (activeItemPage() !== 'items-tab') return;
   const counts = categoryCounts();
-  const room = itemsState.query.trim() ? null : activeRoom();
+  const room = activeRoom();
   if (room) {
     const back = actionButton('', () => selectItemPage('plan-tab'), 'chip');
     back.title = '間取りに戻る';
@@ -361,12 +392,11 @@ function renderItemCats() {
     const button = actionButton('', async () => {
       if (!(await leaveItemEdit())) return;
       setCat(value);
-      clearItemSearch();
       itemsState.showDetail = false;
       renderItems();
     }, 'chip');
     button.setAttribute('role', 'tab');
-    button.setAttribute('aria-selected', String(!room && itemsState.cat === value && !itemsState.query.trim()));
+    button.setAttribute('aria-selected', String(!room && itemsState.cat === value));
     button.append(el('span', null, label), el('span', 'chip-count', String(count)));
     box.append(button);
   };
@@ -413,14 +443,8 @@ function renderItemsMessage(message) {
   $('items-detail').replaceChildren();
 }
 
-// 一覧に出すまとまり。よごれは場所ごと、検索中は合うよごれを先に出す
-function listGroups() {
-  if (stainsMode()) return stainGroups();
-  const items = visibleItems();
-  const stains = searchWords().length ? visibleStains() : [];
-  if (!stains.length) return [{ title: '', rows: items }];
-  return [{ title: '🧽 よごれ', rows: stains }, { title: '🏠 持ち物', rows: items }].filter((group) => group.rows.length);
-}
+// 一覧に出すまとまり。よごれは場所ごと
+const listGroups = () => (stainsMode() ? stainGroups() : [{ title: '', rows: visibleItems() }]);
 
 const tipCount = (item) => (item.body?.match(/^#{1,6}\s+💡/gmu) || []).length;
 
@@ -495,6 +519,13 @@ function detailActions(onEdit, onDelete) {
   return actions;
 }
 
+// 名前と操作のボタン。詳細を下へ送っても上に残る
+function detailHead(name, onEdit, onDelete) {
+  const head = el('header', 'detail-head');
+  head.append(el('h2', null, name), detailActions(onEdit, onDelete));
+  return head;
+}
+
 function renderItemDetail() {
   const detail = $('items-detail');
   // 編集中のフォームは作り直さない（入力とカーソルを残す）
@@ -510,16 +541,9 @@ function renderItemDetail() {
   const item = itemsState.items.find((other) => other.id === itemsState.selectedId);
   if (!item) return;
 
-  const actions = detailActions(() => editItem(item), () => deleteItem(item));
-
-  const head = el('header', 'item-head');
-  const top = el('div', 'item-head-top');
-  top.append(el('h2', null, itemName(item)), actions);
-  head.append(top);
   const meta = el('p', 'item-meta');
   meta.textContent = [item.brand, item.category].filter(Boolean).join(' · ');
-  head.append(meta);
-  detail.append(head);
+  detail.append(detailHead(itemName(item), () => editItem(item), () => deleteItem(item)), meta);
   if (item.replace?.length) detail.append(replaceBox(item));
   if (item.body == null) {
     detail.append(boneLines()); // 説明がまだ届いていない
@@ -854,7 +878,6 @@ function editItem(item) {
       if (visibleItems().includes(data)) return;
       if (isNew) {
         // 追加した物が見える場所へ移る
-        clearItemSearch();
         if (itemsState.cat !== ALL_CAT || itemsState.roomId) setCat(data.category);
         return;
       }
@@ -1021,8 +1044,8 @@ function replaceBox(item) {
   return box;
 }
 
-// ほかのタブからも、その物の詳細へ移る
-async function openItem(id) {
+// ほかのタブからも「家」へ移り、データがそろってから show() で見せる
+async function openHome(show) {
   if (!(await canLeave())) return;
   karaokeActive = false;
   itemsActive = true;
@@ -1031,9 +1054,13 @@ async function openItem(id) {
   render();
   scrollActiveTab();
   await loading;
-  const item = itemsState.items.find((other) => other.id === id);
-  if (item && itemsActive) openStainProduct(item);
+  if (itemsActive) show();
 }
+
+const openItem = (id) => openHome(() => {
+  const item = itemsState.items.find((other) => other.id === id);
+  if (item) openStainProduct(item);
+});
 
 $('notice-open').addEventListener('click', () => {
   const row = dueItems()[noticeIndex];
@@ -1073,6 +1100,7 @@ function renderSizes() {
       continue;
     }
     const tr = el('tr', row.brand === prev ? '' : 'brand-start');
+    tr.dataset.id = row.id;
     const actions = el('td', 'sizes-actions');
     const label = `${row.brand} ${row.kind}`;
     const editButton = actionButton('編集', async () => { if (await leaveItemEdit()) editSize(row); });
@@ -1092,6 +1120,14 @@ function renderSizes() {
   }
   table.append(thead, body);
   box.append(table);
+}
+
+function openSize(id) {
+  setCat(SIZE_CAT);
+  renderItems();
+  const row = [...$('items-sizes').querySelectorAll('tr[data-id]')].find((other) => other.dataset.id === String(id));
+  row?.classList.add('is-found');
+  row?.scrollIntoView({ block: 'center' });
 }
 
 function editSize(row) {
@@ -1465,22 +1501,4 @@ $('items-file').addEventListener('change', async () => {
   } catch (error) {
     toast(`取り込めませんでした: ${error.message}`, { error: true });
   }
-});
-$('items-search').addEventListener('input', async () => {
-  const value = $('items-search').value;
-  if (!(await leaveItemEdit())) {
-    $('items-search').value = itemsState.query;
-    return;
-  }
-  itemsState.query = value;
-  itemsState.showDetail = false;
-  renderItems();
-});
-$('items-search').addEventListener('keydown', async (event) => {
-  if (event.key !== 'Escape' || event.isComposing || !$('items-search').value) return;
-  event.stopPropagation();
-  event.preventDefault();
-  if (!(await leaveItemEdit())) return;
-  clearItemSearch();
-  renderItems();
 });

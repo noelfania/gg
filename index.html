@@ -67,9 +67,9 @@
         <button id="menu-home" type="button"><span aria-hidden="true">🏠</span>家</button>
         <button id="menu-memo" type="button"><span aria-hidden="true">📝</span>メモ</button>
       </nav>
-      <button id="open-search" class="search-trigger" type="button" aria-label="メモを検索">
+      <button id="open-search" class="search-trigger" type="button" aria-label="検索">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="m14 14 4 4"/></svg>
-        <span class="search-label">メモを検索</span>
+        <span class="search-label">検索</span>
         <kbd>Ctrl K</kbd>
       </button>
       <details class="menu account-menu">
@@ -111,7 +111,6 @@
     <section id="items" class="panel items" hidden>
       <div class="items-bar">
         <div id="items-cats" class="items-cats" role="tablist" aria-label="カテゴリ"></div>
-        <input id="items-search" class="items-search" type="search" placeholder="名前・ブランド・困りごとで検索（例: カビ）" aria-label="持ち物を検索" autocomplete="off">
         <div class="items-tools">
           <button id="items-add" class="primary" type="button">＋ 追加</button>
           <button id="items-cat-edit" type="button">カテゴリ編集</button>
@@ -200,10 +199,10 @@
 
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
-  <dialog id="search-dialog" class="search-dialog" aria-label="メモを検索">
+  <dialog id="search-dialog" class="search-dialog" aria-label="検索">
     <div class="search-box">
       <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="m14 14 4 4"/></svg>
-      <input id="search-input" type="search" placeholder="メモを検索..." aria-label="検索語" autocomplete="off" role="combobox" aria-controls="search-results" aria-expanded="true">
+      <input id="search-input" type="search" placeholder="メモ・持ち物・よごれ・サイズを検索（例: カビ）" aria-label="検索語" autocomplete="off" role="combobox" aria-controls="search-results" aria-expanded="true">
     </div>
     <ul id="search-results" class="search-results" role="listbox"></ul>
   </dialog>
