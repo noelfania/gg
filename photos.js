@@ -149,7 +149,10 @@ async function savePhotos(rows) {
   for (const { id, data } of rows) photoCache.set(id, data);
 }
 
-const photoIds = (data) => [data, ...(data?.tips || [])].map((source) => source?.photo_id).filter(isPhotoId);
+// 説明（マークダウン）の中の写真: ![説明](photo:<id>)
+const BODY_PHOTO = /photo:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/gi;
+const bodyPhotoIds = (data) => [...String(data?.body ?? '').matchAll(BODY_PHOTO)].map((match) => match[1]);
+const photoIds = (data) => [...[data, ...(data?.tips || [])].map((source) => source?.photo_id), ...bodyPhotoIds(data)].filter(isPhotoId);
 
 // before が使っていた写真のうち、もうどこからも使われていないものを消す
 async function removeUnusedPhotos(before) {

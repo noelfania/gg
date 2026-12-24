@@ -45,6 +45,11 @@
   </form>
 
   <main id="app" class="app" hidden>
+    <div id="notice" class="notice" role="status" hidden>
+      <button id="notice-open" class="notice-text" type="button"></button>
+      <button id="notice-done" type="button">交換した</button>
+      <button id="notice-close" class="notice-close" type="button" aria-label="お知らせを隠す" title="次に開くまで隠す">×</button>
+    </div>
     <header class="header">
       <div class="brand"><span class="brand-mark" aria-hidden="true">m</span><span class="brand-name">mmm</span></div>
       <button id="open-search" class="search-trigger" type="button" aria-label="メモを検索">
@@ -73,6 +78,7 @@
       </button>
     </nav>
 
+    <div class="workspace">
     <section id="karaoke" class="panel karaoke" hidden>
       <div class="toolbar">
         <span id="karaoke-status" class="status"></span>
@@ -145,6 +151,29 @@
       <p>メモがありません。</p>
       <button id="empty-add" class="primary" type="button">新しいメモ</button>
     </section>
+
+      <aside id="md-side" class="md-side" aria-label="マークダウン記法" hidden>
+        <div class="md-side-head"><h2>記法</h2><kbd>Ctrl /</kbd><button id="md-side-close" type="button" aria-label="記法を隠す" title="隠す（Ctrl+/ で戻す）">×</button></div>
+        <dl>
+          <dt>見出し</dt><dd><pre># 大  ## 中  ### 小</pre></dd>
+          <dt>太字</dt><dd><pre>**太字**</pre></dd>
+          <dt>リスト</dt><dd><pre>- 項目
+  - 子（Tab）</pre></dd>
+          <dt>番号</dt><dd><pre>1. 項目</pre></dd>
+          <dt>チェック</dt><dd><pre>- [ ] 未完了
+- [x] 完了</pre></dd>
+          <dt>引用</dt><dd><pre>&gt; 引用</pre></dd>
+          <dt>リンク</dt><dd><pre>[表示名](URL)</pre></dd>
+          <dt>コード</dt><dd><pre>`コード`</pre></dd>
+          <dt>表</dt><dd><pre>| 列1 | 列2 |
+|---|---|
+| A | B |</pre></dd>
+          <dt>改行</dt><dd><pre>行末に \</pre></dd>
+          <dt>段落</dt><dd>空行を入れる</dd>
+        </dl>
+        <button id="md-side-all" type="button">すべて見る</button>
+      </aside>
+    </div>
 
     <footer class="footer">
       <a href="https://github.com/noelfania/gg" target="_blank" rel="noopener noreferrer">View on GitHub</a>
@@ -276,6 +305,7 @@
   <script src="config.js"></script>
   <script src="hangul.js"></script>
   <script src="guide.js"></script>
+  <script src="replace.js"></script>
   <script src="app.js"></script>
   <script src="photos.js"></script>
   <script src="items.js"></script>

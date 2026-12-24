@@ -188,6 +188,26 @@ kbd {
 
 /* アプリ */
 .app { display: flex; flex-direction: column; height: 100%; }
+.workspace { display: flex; flex: 1; min-height: 0; }
+
+/* 交換のお知らせ */
+.notice { display: flex; flex: none; align-items: center; gap: 8px; min-height: 38px; padding: 4px var(--gutter); background: var(--mark); color: var(--text); }
+.notice.is-late { background: var(--danger); color: var(--on-accent); }
+.notice button { height: 28px; font-size: 13px; }
+.notice .notice-text { display: block; flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.notice .notice-text:hover { text-decoration: underline; }
+.notice .notice-close { width: 28px; padding: 0; border: 0; background: none; color: inherit; font-size: 16px; }
+
+/* 記法の欄（広い画面でマークダウンを編集している間） */
+.md-side { flex: none; width: 220px; padding: 12px 14px; border: 1px solid var(--line); border-width: 1px 0 1px 1px; background: var(--bg); overflow: auto; font-size: 12px; }
+.md-side-head { display: flex; align-items: center; gap: 8px; }
+.md-side-head h2 { margin: 0; font-size: 13px; }
+.md-side-head button { width: 24px; height: 24px; margin-left: auto; padding: 0; border: 0; background: none; color: var(--muted); }
+.md-side dl { margin: 6px 0 12px; }
+.md-side dt { margin-top: 8px; color: var(--muted); font-size: 11px; }
+.md-side dd { margin: 0; }
+.md-side pre { margin: 0; font: 12px/1.5 var(--mono); font-variant-ligatures: none; white-space: pre-wrap; }
+.md-side > button { width: 100%; height: 28px; font-size: 12px; }
 
 .header { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 var(--gutter); }
 .brand { display: flex; align-items: center; gap: 8px; margin-right: auto; font-weight: 700; font-size: 16px; letter-spacing: .02em; }
@@ -258,6 +278,7 @@ kbd {
   display: flex;
   flex: 1;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
   border-block: 1px solid var(--line);
   background: var(--surface);
@@ -635,9 +656,38 @@ dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); 
 .item-form input, .item-form select { width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; }
 .form-area { width: 100%; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; line-height: 1.6; resize: vertical; }
 .item-form select:focus, .form-area:focus { border-color: var(--accent); outline: 3px solid var(--accent-soft); }
-.form-tips h3 { margin: 6px 0 10px; font-size: 14px; }
-.tip-form { display: grid; gap: 10px; margin-bottom: 12px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
-.tip-remove { justify-self: end; }
+.form-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.form-head-fields { display: grid; gap: 10px; align-content: start; }
+.form-head .photo-preview, .form-head .photo-current { width: 84px; height: 84px; }
+.form-markdown { min-height: 320px; font: 14px/1.75 var(--mono); overflow: hidden; }
+.form-preview { min-height: 320px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); }
+.form-preview .markdown { padding: 0; }
+.form-bar [aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.form-replace { padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.form-replace h3 { margin: 0; font-size: 14px; }
+.form-replace > .form-hint { margin: 0 0 10px; }
+.replace-rows { display: grid; gap: 10px; }
+.replace-rows:not(:empty) { margin-bottom: 10px; }
+.replace-row { display: grid; grid-template-columns: minmax(0, 1fr) 72px 84px 150px auto; align-items: end; gap: 8px; }
+.replace-row button { height: 36px; }
+
+/* 説明（マークダウン） */
+.item-body { font-size: 14px; }
+.item-box.item-body { padding: 16px 18px; }
+.item-box.item-body h2, .item-box.item-body h3 { margin: 1.4em 0 .5em; color: var(--text); font-size: 1.1em; letter-spacing: 0; }
+.item-box.item-body > :first-child { margin-top: 0; }
+.item-body h2 { padding-bottom: .3em; border-bottom: 1px solid var(--line); font-size: 1.1em; }
+.item-body th { white-space: nowrap; }
+.item-body td { min-width: 6.5em; }
+.body-photo { display: inline-grid; gap: 4px; width: 200px; max-width: 100%; height: auto; padding: 0; border: 0; background: none; color: var(--muted); font-size: 11.5px; line-height: 1.4; text-align: left; white-space: normal; vertical-align: top; }
+.body-photo-image { display: grid; place-items: center; min-height: 80px; border-radius: var(--radius-sm); background: var(--surface-2); overflow: hidden; }
+.body-photo-image img { display: block; width: 100%; border-radius: 0; }
+.body-photo:hover .body-photo-image { outline: 2px solid var(--accent); }
+
+/* 交換の時期 */
+.replace-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13.5px; }
+.replace-line + .replace-line { margin-top: 8px; }
+.replace-next { flex: 1; color: var(--muted); }
 
 .category-dialog { width: min(520px, 100% - 32px); }
 .category-dialog[open] { display: flex; flex-direction: column; max-height: min(720px, 86vh); }
@@ -681,4 +731,20 @@ dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); 
   .category-list button { padding: 0 7px; }
   .tip { flex-direction: column; }
   .tip-photo { width: 100%; max-width: 280px; }
+}
+
+@media (max-width: 760px) {
+  .form-bar h2 { min-width: 0; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+  .form-head { grid-template-columns: minmax(0, 1fr); }
+  .replace-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .replace-row > :first-child { grid-column: 1 / -1; }
+}
+
+/* スマホ・タブレット：キーボードが開いても、見えている範囲（--app-height）に収める */
+@media (max-width: 760px), (pointer: coarse) {
+  .app { position: fixed; top: var(--app-top, 0); right: 0; left: 0; height: var(--app-height, 100%); }
+  .typing :is(.header, .tabbar, .footer, .items-bar, .notice) { display: none; }
+  .toasts { top: calc(var(--app-top, 0px) + var(--app-height, 100vh) - 12px); bottom: auto; transform: translateY(-100%); }
+  /* iPhone は 16px 未満の入力欄を拡大し、保存ボタンが画面の外に出る */
+  .items :is(input, select, textarea), #search-input { font-size: 16px; }
 }

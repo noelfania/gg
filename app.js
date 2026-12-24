@@ -5,6 +5,7 @@ const $ = (id) => document.getElementById(id);
 const SPLIT_KEY = 'memo.split';
 const LAST_KEY = 'memo.last';
 const HANGUL_KEY = 'memo.hangul';
+const SIDE_KEY = 'memo.side'; // 記法の欄を隠しているとき '0'
 const OLD_DRAFT_PREFIX = 'memo.draft.'; // 以前の版が残した下書き。起動時に消すだけ
 // Keep the karaoke list in the existing notes table without showing it as a regular note.
 const KARAOKE_PREFIX = '<!-- mmm:karaoke -->\n';
@@ -374,6 +375,7 @@ function render() {
   renderNote();
   renderKaraoke();
   window.renderItems?.(); // items.js
+  renderSide();
   renderHangul();
   renderStatus();
 }
@@ -736,7 +738,8 @@ function toggleWrap(textarea, mark) {
   replaceText(textarea, start, end, mark + selected + mark, start + mark.length, end + mark.length);
 }
 
-$('source').addEventListener('keydown', (event) => {
+// リストの続き・字下げ・太字など。メモと持ち物の編集で使う
+function markdownKeys(event) {
   if (event.isComposing || event.keyCode === 229) return;
   const mod = event.ctrlKey || event.metaKey;
   if (event.key === 'Tab' && !mod && !event.altKey) {
@@ -748,7 +751,8 @@ $('source').addEventListener('keydown', (event) => {
     event.preventDefault();
     toggleWrap(event.target, event.key.toLowerCase() === 'b' ? '**' : '_');
   }
-});
+}
+$('source').addEventListener('keydown', markdownKeys);
 
 /* 行番号：入力欄の後ろに同じ文字を透明で重ね、折り返しても位置をそろえる */
 let shownLines = [];
@@ -846,17 +850,39 @@ document.addEventListener('selectionchange', () => {
   if (document.activeElement === $('source')) scheduleGuide();
 });
 
-/* 記法一覧 */
-function toggleCheatsheet() {
-  const dialog = $('cheatsheet');
-  if (dialog.open) {
-    dialog.close();
-    return;
-  }
+/* 記法一覧。広い画面でマークダウンを編集している間は、右の欄に出したままにする */
+const wideScreen = window.matchMedia('(min-width: 1200px)');
+let sideOn = load(SIDE_KEY) !== '0';
+
+const editingMarkdown = () => (itemsActive ? Boolean(window.isItemMarkdownEdit?.()) : !karaokeActive && activeTab()?.mode === 'edit');
+const canShowSide = () => wideScreen.matches && editingMarkdown();
+
+function renderSide() {
+  $('md-side').hidden = !(sideOn && canShowSide());
+}
+
+function toggleSide() {
+  sideOn = !sideOn;
+  store(SIDE_KEY, sideOn ? null : '0');
+  renderSide();
+}
+
+function openCheatsheet() {
   if (document.querySelector('dialog[open]')) return;
   closeMenus();
-  dialog.showModal();
+  $('cheatsheet').showModal();
 }
+
+function toggleCheatsheet() {
+  if ($('cheatsheet').open) $('cheatsheet').close();
+  else if (document.querySelector('dialog[open]')) return;
+  else if (canShowSide()) toggleSide();
+  else openCheatsheet();
+}
+
+wideScreen.addEventListener('change', renderSide);
+$('md-side-close').addEventListener('click', toggleSide);
+$('md-side-all').addEventListener('click', openCheatsheet);
 
 $('cheatsheet-close').addEventListener('click', toggleCheatsheet);
 $('cheatsheet').addEventListener('click', (event) => {
@@ -867,7 +893,7 @@ $('cheatsheet').addEventListener('click', (event) => {
 let hangulOn = load(HANGUL_KEY) === '1';
 let composition = null; // { textarea, start, text, composer }
 
-const canTypeHangul = () => $('delete-dialog').open || activeDoc()?.mode === 'edit';
+const canTypeHangul = () => $('delete-dialog').open || activeDoc()?.mode === 'edit' || (itemsActive && Boolean(window.isItemMarkdownEdit?.()));
 
 function renderHangul() {
   const label = `ハングル入力：${hangulOn ? 'オン' : 'オフ'}（F1 で切り替え）`;
@@ -926,7 +952,7 @@ function typeHangul(event) {
   composition = { textarea, start: start + committed.length, text, composer };
 }
 
-for (const textarea of [$('source'), $('karaoke-source'), ...deleteInputs()]) {
+function enableHangul(textarea) {
   textarea.addEventListener('keydown', typeHangul);
   textarea.addEventListener('pointerdown', () => { composition = null; });
   textarea.addEventListener('blur', () => { composition = null; });
@@ -935,11 +961,14 @@ for (const textarea of [$('source'), $('karaoke-source'), ...deleteInputs()]) {
     if (hangulOn && event.inputType?.startsWith('history')) textarea.setSelectionRange(textarea.selectionEnd, textarea.selectionEnd);
   });
 }
-document.querySelectorAll('.hangul-toggle').forEach((button) => {
+[$('source'), $('karaoke-source'), ...deleteInputs()].forEach(enableHangul);
+
+function wireHangulButton(button) {
   button.addEventListener('pointerdown', (event) => event.preventDefault());
   button.addEventListener('mousedown', (event) => event.preventDefault()); // 入力欄のフォーカスを保つ
   button.addEventListener('click', toggleHangul);
-});
+}
+document.querySelectorAll('.hangul-toggle').forEach(wireHangulButton);
 
 /* 検索 */
 let searchItems = [];
@@ -1127,6 +1156,7 @@ async function showApp() {
   $('loading').hidden = true;
   $('app').hidden = false;
   focusEditor();
+  loadNotices(); // items.js
 }
 
 $('login').addEventListener('submit', async (event) => {
@@ -1249,6 +1279,25 @@ $('divider').addEventListener('keydown', (event) => {
   if (event.key === 'ArrowLeft') setSplit(currentSplit() - 2);
   if (event.key === 'ArrowRight') setSplit(currentSplit() + 2);
 });
+
+/* 画面の高さ：スマホのキーボードが開いたら、見えている範囲に合わせる（保存ボタンを画面の外に出さない） */
+const viewport = window.visualViewport;
+const KEYBOARD_MIN = 150;
+
+function fitViewport() {
+  if (viewport.scale > 1.01) return; // 指で拡大している間は動かさない
+  const root = document.documentElement;
+  root.style.setProperty('--app-height', `${viewport.height}px`);
+  root.style.setProperty('--app-top', `${viewport.offsetTop}px`);
+  const typing = document.activeElement?.matches('#source, #karaoke-source, .item-form *');
+  root.classList.toggle('typing', Boolean(typing) && root.clientHeight - viewport.height > KEYBOARD_MIN);
+}
+
+if (viewport) {
+  viewport.addEventListener('resize', fitViewport);
+  viewport.addEventListener('scroll', fitViewport);
+  fitViewport();
+}
 
 /* 起動 */
 async function start() {

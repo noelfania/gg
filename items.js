@@ -4,6 +4,9 @@
  * - カテゴリの並び順と空のカテゴリは、items の特別な行 META_ID に入れる（一覧・件数・検索には出さない）
  * - 「よごれ」（汚れ別の落とし方）は items の id が stain: の行。表示と編集は stains.js
  * - 写真は photo_id だけを持ち、本体は photos テーブル（photos.js）
+ * - 物の説明は data.body（マークダウン）。まだない物は spec・usage・tips などの項目から表示し、編集を開くときに変換する。
+ *   項目の方は、変換を見直せるように残しておく
+ * - 交換の時期は data.replace = [{ name, every, unit, last }]（計算は replace.js）
  * - 「取り込み」「書き出し」は design/items.json・sizes.json・photos.json と同じ形式 */
 
 const ITEMS_CAT_KEY = 'memo.items.cat';
@@ -39,6 +42,7 @@ function resetItems() {
   itemEdit = null;
   Object.assign(itemsState, { loaded: false, loading: false, error: '', items: [], sizes: [], stains: [], catOrder: [], query: '', selectedId: null, showDetail: false });
   clearPhotos();
+  resetNotices();
   $('items-search').value = '';
   for (const id of ['items-cats', 'items-list', 'items-detail', 'items-sizes']) $(id).replaceChildren();
   if ($('category-dialog').open) $('category-dialog').close();
@@ -139,6 +143,13 @@ function clearItemSearch() {
 }
 
 /* 編集中の保護 */
+const hasBody = (item) => typeof item?.body === 'string';
+
+// app.js から、記法の欄とハングル入力を出すかどうかを聞かれる
+function isItemMarkdownEdit() {
+  return Boolean(itemEdit?.markdown);
+}
+
 function itemEditDirty() {
   return Boolean(itemEdit) && (itemEdit.saving || itemEdit.values() !== itemEdit.initial);
 }
@@ -149,6 +160,7 @@ async function leaveItemEdit() {
   if (itemEdit.saving) return false;
   if (itemEditDirty() && !(await confirmDialog('保存していない変更があります。破棄しますか？', { ok: '破棄', danger: true }))) return false;
   itemEdit = null;
+  renderSide();
   return true;
 }
 
@@ -190,10 +202,10 @@ async function selectItems() {
 /* 絞り込み */
 function searchText(item) {
   if (!searchCache.has(item)) {
-    searchCache.set(item, [
+    searchCache.set(item, (hasBody(item) ? [item.name, item.brand, item.category, item.body.replace(BODY_PHOTO, ' ')] : [
       item.name, item.title, item.brand, item.category, item.subcategory, item.my_size,
       ...(item.tips || []).map((tip) => `${tip.situation} ${tip.how}`),
-    ].join(' ').toLowerCase());
+    ]).join(' ').toLowerCase());
   }
   return searchCache.get(item);
 }
@@ -215,6 +227,8 @@ const stainsMode = () => itemsState.cat === STAIN_CAT && !itemsState.query.trim(
 
 /* 描画 */
 function renderItems() {
+  renderNotice();
+  renderSide();
   $('items').hidden = !itemsActive;
   if (!itemsActive) return;
   if (!itemsState.loaded && !itemsState.loading && !itemsState.error) {
@@ -283,6 +297,8 @@ function listGroups() {
   return [{ title: '🧽 よごれ', rows: stains }, { title: '🏠 持ち物', rows: items }].filter((group) => group.rows.length);
 }
 
+const tipCount = (item) => (hasBody(item) ? (item.body.match(/^#{1,6}\s+💡/gmu) || []).length : item.tips?.length || 0);
+
 function itemTile(item) {
   const tile = actionButton('', () => selectItem(item.id, true), 'item-tile');
   tile.dataset.id = item.id;
@@ -292,7 +308,7 @@ function itemTile(item) {
   tile.append(stain ? stainImage(item, 'item-thumb stain-thumb') : photoImage(item, itemName(item), 'item-thumb'));
   const text = el('span', 'item-tile-text');
   text.append(el('span', 'item-tile-name', itemName(item)));
-  if (!stain) text.append(el('span', 'item-tile-brand', [item.brand, item.tips?.length ? `💡${item.tips.length}` : ''].filter(Boolean).join(' · ')));
+  if (!stain) text.append(el('span', 'item-tile-brand', [item.brand, tipCount(item) ? `💡${tipCount(item)}` : ''].filter(Boolean).join(' · ')));
   tile.append(text);
   return tile;
 }
@@ -384,10 +400,15 @@ function renderItemDetail() {
   top.append(el('h2', null, itemName(item)), actions);
   head.append(top);
   const meta = el('p', 'item-meta');
-  meta.textContent = [item.brand, [item.category, item.subcategory].filter(Boolean).join(' / ')].filter(Boolean).join(' · ');
+  meta.textContent = [item.brand, [item.category, hasBody(item) ? '' : item.subcategory].filter(Boolean).join(' / ')].filter(Boolean).join(' · ');
   head.append(meta);
-  if (item.title && item.title !== itemName(item)) head.append(el('p', 'item-title', item.title));
+  if (!hasBody(item) && item.title && item.title !== itemName(item)) head.append(el('p', 'item-title', item.title));
   detail.append(head);
+  if (item.replace?.length) detail.append(replaceBox(item));
+  if (hasBody(item)) {
+    if (item.body.trim()) detail.append(renderBody(item.body, 'item-box item-body'));
+    return;
+  }
 
   const boxes = el('div', 'item-boxes');
 
@@ -446,10 +467,7 @@ function renderItemDetail() {
 }
 
 /* 物の編集 */
-const toLines = (text, separator) => (text || '').split(separator).map((part) => part.trim()).filter(Boolean);
 const fromLines = (value) => value.split('\n').map((line) => line.trim()).filter(Boolean);
-// 「サイズ：L」のように全角コロンで書いた行も項目名として扱う
-const normalizePair = (line) => (line.includes(':') ? line : line.replace(/^([^：]{1,20})：\s*/, '$1: '));
 
 function formField(label, node, hint) {
   const wrap = el('label', 'form-field');
@@ -475,26 +493,206 @@ function textArea(value, rows = 3) {
   return area;
 }
 
-function tipForm(tip, onRemove) {
-  const node = el('div', 'tip-form');
-  const fields = {
-    situation: textInput(tip.situation),
-    how: textArea(tip.how, Math.min(12, Math.max(3, (tip.how || '').split('\n').length))),
-    source: textInput(tip.source),
-    image_caption: textInput(tip.image_caption),
+/* 説明（マークダウン）。写真は ![説明](photo:<id>) と書く */
+// 記号が書式にならないように、文字のままのマークダウンにする
+function escapeMarkdown(text) {
+  return String(text).trim().split('\n').map((line) => line.trim()
+    .replace(/\\(?=[!-/:-@[-`{-~])/g, '\\\\')
+    .replace(/[*`~|[\]]/g, '\\$&')
+    .replace(/(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g, '\\_')
+    .replace(/<(?=[A-Za-z/!?])/g, '\\<')
+    .replace(/&(?=#?\w+;)/g, '\\&')
+    .replace(/^(#{1,6}(?=\s|$)|>|[-+](?=\s|$)|[-=]+$)/, '\\$1')
+    .replace(/^(\d{1,9})([.)])(?=\s|$)/, '$1\\$2')).join('\\\n').replace(/^\\\n/gm, '\n');
+}
+
+function itemToMarkdown(item) {
+  const parts = [];
+  const list = (rows) => rows.map((row) => `- ${row}`).join('\n');
+  const section = (title, body) => { if (body) parts.push(`## ${title}\n\n${body}`); };
+  const pairs = (text, separator) => list(splitPairs(text || '', separator).map(([key, value]) => (key ? `${escapeMarkdown(key)}: ` : '') + escapeMarkdown(value)));
+
+  const head = [['ブランド', item.brand], ['分類', item.subcategory], ['元の商品名', item.title]].filter(([, value]) => value);
+  if (head.length) parts.push(list(head.map(([key, value]) => `${key}: ${escapeMarkdown(value)}`)));
+  section('使い方', escapeMarkdown(item.usage || ''));
+  section('お手入れ', escapeMarkdown(item.care || ''));
+  for (const tip of item.tips || []) {
+    const source = tip.image_source && !isWebUrl(tip.image_source) ? `（${tip.image_source}）` : '';
+    const url = isPhotoId(tip.photo_id) ? `photo:${tip.photo_id}` : tip.image_url;
+    parts.push([
+      `## 💡 ${escapeMarkdown(tip.situation || '').replace(/\\?\n/g, ' ')}`,
+      (tip.how || '').trim(),
+      hasPhoto(tip) && `![${escapeMarkdown((tip.image_caption || '写真') + source)}](${url})`,
+      tip.source && `出典: ${escapeMarkdown(tip.source)}`,
+    ].filter(Boolean).join('\n\n'));
+  }
+  section('選んだオプション', pairs(item.my_size, ';'));
+  section('仕様', pairs(item.spec, ' / '));
+  section('特徴', list((item.features || []).map(escapeMarkdown)));
+  section('メモ', escapeMarkdown(item.notes || ''));
+  if (item.info_source) parts.push(`出典: ${escapeMarkdown(item.info_source)}`);
+  return parts.join('\n\n');
+}
+
+// 一覧に出すブランドは、本文の「ブランド: 」の行から取る
+function brandFromBody(body) {
+  const match = /^\s*(?:[-*+]\s+)?(?:\*\*)?ブランド(?:\*\*)?[ \t]*[:：](?:\*\*)?[ \t]*(.*)$/m.exec(body);
+  return match ? match[1].replace(/\\([!-/:-@[-`{-~])/g, '$1').trim() : '';
+}
+
+function renderBody(text, className) {
+  const box = el('div', `markdown ${className}`);
+  // 写真の id は、消毒（DOMPurify）で残る data-photo に移してから、保存した写真に置き換える
+  box.innerHTML = DOMPurify.sanitize(marked.parse(text).replace(/ src="photo:([0-9a-f-]{36})"/gi, ' data-photo="$1"'));
+  box.querySelectorAll('img[data-photo]').forEach((img) => {
+    const source = { photo_id: img.dataset.photo };
+    const button = actionButton('', () => openPhoto(source, img.alt), 'body-photo');
+    button.title = '大きく表示';
+    button.append(photoImage(source, img.alt, 'body-photo-image'));
+    if (img.alt) button.append(el('span', 'body-photo-caption', img.alt));
+    img.replaceWith(button);
+  });
+  return box;
+}
+
+// マークダウンの入力欄。写真の貼り付けは、保存するまで DB に書かない
+function markdownField(value) {
+  const area = textArea(value, 14);
+  area.classList.add('form-markdown');
+  area.setAttribute('aria-label', '説明（マークダウン）');
+  area.placeholder = '- ブランド: \n\n## 使い方\n\n## 💡 こんなとき\n\nどうするか';
+  const preview = el('div', 'form-preview');
+  preview.hidden = true;
+  const node = el('div', 'form-field');
+  node.append(area, preview, el('span', 'form-hint', '画像は Ctrl+V・ドラッグで本文に入ります'));
+  const added = new Map(); // id -> data URL
+  let working = 0;
+
+  // 中身に合わせて高さを伸ばし、スクロールを画面で1つにする
+  const fit = () => {
+    if (!area.isConnected || area.hidden) return;
+    const scroller = $('items-detail');
+    const top = scroller.scrollTop;
+    area.style.height = 'auto';
+    area.style.height = `${area.scrollHeight + 2}px`;
+    scroller.scrollTop = top;
   };
-  const photo = photoField(tip);
-  photo.listen(node);
+
+  // 幅が変わると折り返しが変わるので、高さを合わせ直す
+  let width = 0;
+  new ResizeObserver(() => {
+    if (node.clientWidth === width) return;
+    width = node.clientWidth;
+    fit();
+  }).observe(node);
+
+  const insertImage = async (blob) => {
+    if (itemEdit?.saving) return;
+    working += 1;
+    try {
+      const data = await shrinkImage(blob);
+      if (!area.isConnected) return;
+      const id = crypto.randomUUID();
+      added.set(id, data);
+      photoCache.set(id, data); // プレビューで見せる
+      replaceText(area, area.selectionStart, area.selectionEnd, `![写真](photo:${id})`);
+    } catch (error) {
+      toast(error.message, { error: true });
+    } finally {
+      working -= 1;
+    }
+  };
+  area.addEventListener('paste', (event) => {
+    const image = imageFile(event.clipboardData);
+    if (!image || event.clipboardData.getData('text/plain')) return;
+    event.preventDefault();
+    insertImage(image);
+  });
+  area.addEventListener('drop', (event) => {
+    const image = imageFile(event.dataTransfer);
+    if (!image) return;
+    event.preventDefault();
+    insertImage(image);
+  });
+  area.addEventListener('keydown', markdownKeys);
+  area.addEventListener('input', fit);
+  enableHangul(area);
+
+  const toggle = actionButton('プレビュー', () => {
+    const show = preview.hidden;
+    if (show) preview.replaceChildren(renderBody(area.value, 'item-body'));
+    preview.hidden = !show;
+    area.hidden = show;
+    toggle.textContent = show ? '書く' : 'プレビュー';
+    toggle.setAttribute('aria-pressed', String(show));
+    fit();
+  });
+  toggle.setAttribute('aria-pressed', 'false');
+
+  return {
+    node,
+    area,
+    toggle,
+    fit,
+    busy: () => working > 0,
+    added: () => [...added].filter(([id]) => area.value.includes(id)).map(([id, data]) => ({ id, data })),
+  };
+}
+
+/* 交換の時期の入力欄 */
+function replaceField(entries) {
+  const node = el('section', 'form-replace');
+  const list = el('div', 'replace-rows');
+  let rows = [];
+  const add = (entry) => {
+    const unit = el('select');
+    for (const name of ReplaceCycle.UNITS) unit.append(new Option(name, name));
+    unit.value = entry.unit || 'か月';
+    const fields = { name: textInput(entry.name), every: textInput(entry.every == null ? '' : String(entry.every), 'number'), unit, last: textInput(entry.last, 'date') };
+    fields.name.placeholder = '例: フィルター';
+    fields.every.min = '1';
+    fields.every.max = '999';
+    fields.every.inputMode = 'numeric';
+    const row = { fields, node: el('div', 'replace-row') };
+    row.node.append(
+      formField('交換する物', fields.name),
+      formField('周期', fields.every),
+      formField('単位', fields.unit),
+      formField('前回の交換日', fields.last),
+      actionButton('削除', async () => {
+        if (!(await confirmDialog(`「${fields.name.value.trim() || '交換の時期'}」の交換の時期を削除しますか？\n「保存」を押すと確定します。`, { ok: '削除', danger: true }))) return;
+        rows = rows.filter((other) => other !== row);
+        row.node.remove();
+      }, 'danger-text'),
+    );
+    rows.push(row);
+    list.append(row.node);
+    return row;
+  };
+  entries.forEach(add);
   node.append(
-    formField('こんなとき', fields.situation),
-    formField('どうする', fields.how, 'マークダウンで書けます（表・リストなど）。Ctrl+/ で記法一覧'),
-    formField('出典', fields.source),
-    photo.node,
-    formField('写真の説明', fields.image_caption),
+    el('h3', null, '🔄 交換の時期'),
+    el('p', 'form-hint', '7日前から、画面の一番上でお知らせします'),
+    list,
+    actionButton('＋ 追加', () => add({}).fields.name.focus()),
   );
-  const row = { tip, node, fields, photo };
-  node.append(actionButton('このリビングポイントを削除', () => onRemove(row), 'danger-text tip-remove'));
-  return row;
+  return {
+    node,
+    values: () => rows.map(({ fields }) => Object.values(fields).map((field) => field.value)),
+    // 保存する内容。問題があれば、その欄と理由
+    read() {
+      const result = [];
+      for (const { fields } of rows) {
+        const entry = { name: fields.name.value.trim(), every: Number(fields.every.value), unit: fields.unit.value, last: fields.last.value };
+        if (!entry.name && !fields.every.value && !entry.last && !fields.every.validity.badInput) continue; // 空の行は保存しない
+        if (!entry.name) return { field: fields.name, message: '「交換する物」を入力してください' };
+        if (!ReplaceCycle.isEvery(entry.every)) return { field: fields.every, message: '「周期」は 1〜999 の数字で入力してください' };
+        if (ReplaceCycle.parse(entry.last) === null) return { field: fields.last, message: '「前回の交換日」を入力してください' };
+        result.push(entry);
+      }
+      return { entries: result };
+    },
+  };
 }
 
 function itemForm(item) {
@@ -503,111 +701,48 @@ function itemForm(item) {
   const category = el('select');
   for (const name of new Set([...categoryNames(), NO_CAT])) category.append(new Option(name, name));
   category.value = item.category;
-
-  const initialLines = {
-    my_size: toLines(item.my_size, ';').map((part) => part.replace(/^([^:]+):/, (whole, key) => (SPEC_LABELS[key.trim()] ? `${SPEC_LABELS[key.trim()]}:` : whole))).join('\n'),
-    spec: toLines(item.spec, ' / ').join('\n'),
-  };
-  const fields = {
-    name: textInput(item.name),
-    title: textInput(item.title),
-    brand: textInput(item.brand),
-    category,
-    subcategory: textInput(item.subcategory),
-    my_size: textArea(initialLines.my_size, 3),
-    spec: textArea(initialLines.spec, 5),
-    features: textArea((item.features || []).join('\n'), 5),
-    usage: textArea(item.usage, 5),
-    care: textArea(item.care, 5),
-    notes: textArea(item.notes, 2),
-    info_source: textInput(item.info_source),
-  };
-  fields.name.placeholder = item.title || '';
+  const fields = { name: textInput(itemName(item) === item.id ? '' : itemName(item)), category };
+  enableHangul(fields.name);
   const photo = photoField(item);
+  const initialBody = hasBody(item) ? item.body : itemToMarkdown(item);
+  const body = markdownField(initialBody);
+  const shownBody = body.area.value;
+  const cycle = replaceField(item.replace || []);
   photo.listen(form);
-  const pair = (...nodes) => {
-    const row = el('div', 'form-pair');
-    row.append(...nodes);
-    return row;
-  };
 
-  const tipsBox = el('section', 'form-tips');
-  const tipsList = el('div');
-  let tipRows = [];
-  const addTip = (tip) => {
-    const row = tipForm(tip, async (target) => {
-      const name = target.fields.situation.value.trim() || '新しいリビングポイント';
-      if (!(await confirmDialog(`「${name}」を削除しますか？\n「保存」を押すと確定します。`, { ok: '削除', danger: true }))) return;
-      tipRows = tipRows.filter((other) => other !== target);
-      target.node.remove();
-    });
-    tipRows.push(row);
-    tipsList.append(row.node);
-    return row;
-  };
-  (item.tips || []).forEach(addTip);
-  tipsBox.append(el('h3', null, '💡 リビングポイント'), tipsList, actionButton('＋ リビングポイントを追加', () => addTip({}).fields.situation.focus()));
+  const text = el('div', 'form-head-fields');
+  text.append(formField('名前', fields.name), formField('カテゴリ', fields.category));
+  const head = el('div', 'form-head');
+  head.append(photo.node, text);
+  form.append(head, body.node, cycle.node);
 
-  form.append(
-    formField('名前', fields.name),
-    formField('元の商品名', fields.title),
-    pair(formField('ブランド', fields.brand), formField('カテゴリ', fields.category), formField('分類', fields.subcategory)),
-    photo.node,
-    formField('選んだオプション', fields.my_size, '1行に1つ（例: サイズ: L）'),
-    formField('仕様', fields.spec, '1行に1つ（例: 重さ: 1.2kg）'),
-    formField('特徴', fields.features, '1行に1つ'),
-    formField('使い方', fields.usage),
-    formField('お手入れ', fields.care),
-    formField('メモ', fields.notes),
-    formField('出典', fields.info_source),
-    tipsBox,
-  );
-
-  const values = () => JSON.stringify([
-    Object.values(fields).map((field) => field.value),
-    photo.value(),
-    tipRows.map((row) => [...Object.values(row.fields).map((field) => field.value), row.photo.value()]),
-  ]);
+  const values = () => JSON.stringify([fields.name.value, category.value, photo.value(), body.area.value, body.busy(), cycle.values()]);
 
   // 入力から保存する内容を作る。問題があれば、その欄と理由を返す
   const read = () => {
-    const busy = [photo, ...tipRows.map((row) => row.photo)].find((field) => field.busy());
-    if (busy) return { field: busy, message: '写真を処理中です。少し待ってから保存してください' };
-    const data = { ...item };
-    for (const key of ['name', 'title', 'brand', 'category', 'subcategory', 'usage', 'care', 'notes', 'info_source']) data[key] = fields[key].value.trim();
+    if (photo.busy() || body.busy()) return { field: photo.busy() ? photo : body.area, message: '写真を処理中です。少し待ってから保存してください' };
+    const data = { ...item, name: fields.name.value.trim(), category: category.value };
     if (!data.name) return { field: fields.name, message: '名前を入力してください' };
     delete data.url; // 以前の商品ページ URL は使わない
     photo.apply(data);
-    // 触っていない欄は元の文字列をそのまま残す
-    if (fields.my_size.value !== initialLines.my_size) {
-      const keys = new Map(Object.entries(SPEC_LABELS).map(([key, label]) => [label, key]));
-      data.my_size = fromLines(fields.my_size.value).map((line) => normalizePair(line).replace(/;/g, '；').replace(/^([^:]+):/, (whole, label) => (keys.has(label.trim()) ? `${keys.get(label.trim())}:` : whole))).join('; ');
+    // 説明を変えていなければ、元の項目のままにしておく
+    if (hasBody(item) || body.area.value !== shownBody) {
+      data.body = body.area.value === shownBody ? initialBody : body.area.value.trimEnd();
+      data.brand = brandFromBody(data.body);
     }
-    if (fields.spec.value !== initialLines.spec) data.spec = fromLines(fields.spec.value).map((line) => normalizePair(line).replace(/ \/ /g, '/')).join(' / ');
-    data.features = fromLines(fields.features.value);
-    data.tips = [];
-    for (const row of tipRows) {
-      const tip = { ...row.tip };
-      for (const [key, field] of Object.entries(row.fields)) {
-        const value = field.value.trim();
-        if (value) tip[key] = value;
-        else delete tip[key];
-      }
-      if (!row.photo.filled() && !Object.values(row.fields).some((field) => field.value.trim())) continue; // 空の行は保存しない
-      if (!tip.situation) return { field: row.fields.situation, message: '「こんなとき」を入力してください' };
-      row.photo.apply(tip);
-      tip.how ??= '';
-      data.tips.push(tip);
-    }
-    return { data, photos: [photo, ...tipRows.map((row) => row.photo)].flatMap((field) => field.added()) };
+    const { entries, field, message } = cycle.read();
+    if (!entries) return { field, message };
+    if (entries.length) data.replace = entries;
+    else delete data.replace;
+    return { data, photos: [...photo.added(), ...body.added()] };
   };
-  return { form, fields, photo, values, read };
+  return { form, fields, photo, values, read, body };
 }
 
 function editItem(item) {
   const isNew = !item;
   const base = item || { id: `custom:${crypto.randomUUID()}`, category: [ALL_CAT, SIZE_CAT, STAIN_CAT].includes(itemsState.cat) ? NO_CAT : itemsState.cat };
-  const { form, fields, photo, values, read } = itemForm(base);
+  const { form, fields, photo, values, read, body } = itemForm(base);
 
   const save = () => {
     const { data, photos, field, message } = read();
@@ -641,16 +776,23 @@ function editItem(item) {
     }, isNew ? '追加しました。' : moved ? `保存しました。「${data.category}」に移動しました。` : '保存しました。');
   };
 
-  const edit = openDetailForm({ id: base.id, form, photo, values, save, isNew, title: isNew ? '物を追加' : '編集', focus: fields.name });
+  const edit = openDetailForm({ id: base.id, form, photo, values, save, isNew, title: isNew ? '物を追加' : '編集', focus: isNew ? fields.name : null, body });
 }
 
-// 詳細の場所に編集フォームを開く（物・よごれ共通）
-function openDetailForm({ id, form, photo, values, save, isNew, title, focus }) {
+// 詳細の場所に編集フォームを開く（物・よごれ共通）。body はマークダウンの欄（物だけ）
+function openDetailForm({ id, form, photo, values, save, isNew, title, focus, body = null }) {
   const bar = el('div', 'form-bar');
   const submit = el('button', 'primary', '保存');
   submit.type = 'submit';
   submit.title = 'Ctrl+S';
-  bar.append(el('h2', null, title), actionButton('キャンセル', async () => {
+  bar.append(el('h2', null, title));
+  if (body) {
+    const hangul = el('button', 'hangul-toggle');
+    hangul.type = 'button';
+    wireHangulButton(hangul);
+    bar.append(hangul, body.toggle);
+  }
+  bar.append(actionButton('キャンセル', async () => {
     if (!(await leaveItemEdit())) return;
     if (isNew) itemsState.showDetail = false;
     renderItems();
@@ -665,12 +807,14 @@ function openDetailForm({ id, form, photo, values, save, isNew, title, focus }) 
     if (event.key === 'Enter' && event.target.tagName === 'INPUT') event.preventDefault();
   });
 
-  const edit = { kind: 'item', id, node: form, photo, values, initial: values(), saving: false, save };
+  const edit = { kind: 'item', id, node: form, markdown: Boolean(body), photo, values, initial: values(), saving: false, save };
   itemEdit = edit;
   itemsState.showDetail = true;
   renderItems();
+  renderHangul();
+  body?.fit();
   $('items-detail').scrollTop = 0;
-  focus.focus();
+  focus?.focus();
   return edit;
 }
 
@@ -693,6 +837,118 @@ async function deleteItem(item) {
   toast('削除しました。');
   renderItems();
 }
+
+/* 交換のお知らせ（画面の一番上の1行）。どのタブでも出す */
+let noticeRows = []; // 持ち物を読み込む前に使う、交換の時期がある物だけの一覧
+let noticeHidden = false;
+let noticeBusy = false;
+
+const today = () => new Date().toLocaleDateString('sv-SE');
+const shortDate = (date) => date.slice(5).split('-').map(Number).join('/');
+const dueItems = () => ReplaceCycle.due(itemsState.loaded ? itemsState.items : noticeRows, today());
+
+function resetNotices() {
+  noticeRows = [];
+  noticeHidden = false;
+  renderNotice();
+}
+
+async function loadNotices() {
+  try {
+    const rows = await run(db.from('items').select('id, name:data->>name, replace:data->replace').not('data->replace', 'is', null));
+    if ($('app').hidden) return; // 読んでいる間にログアウトした
+    noticeRows = rows;
+  } catch (error) {
+    toast(`交換のお知らせを読み込めませんでした: ${error.message}`, { error: true });
+  }
+  renderNotice();
+}
+
+function renderNotice() {
+  const rows = dueItems();
+  $('notice').hidden = noticeHidden || !rows.length;
+  if (!rows.length) {
+    $('notice-open').replaceChildren();
+    return;
+  }
+  const { item, entry, next, days } = rows[0];
+  $('notice').classList.toggle('is-late', days < 0);
+  $('notice-open').textContent = `🔔 ${itemName(item)}の${entry.name}：${ReplaceCycle.daysText(days)}（${shortDate(next)}）${rows.length > 1 ? ` ほか${rows.length - 1}件` : ''}`;
+  $('notice-open').title = $('notice-open').textContent;
+  $('notice-done').disabled = noticeBusy;
+}
+
+// 交換した日を今日にする。DB の新しい内容を読み、その記録だけを書き換える
+async function markReplaced(item, entry) {
+  if (noticeBusy) return;
+  if (itemEdit?.id === item.id) {
+    toast('この物は編集中です。編集画面で「前回の交換日」を変えてください', { error: true });
+    return;
+  }
+  const date = today();
+  if (!(await confirmDialog(`「${itemName(item)}」の${entry.name}を、今日（${shortDate(date)}）交換しましたか？\n前回の交換日を今日に変えます。`, { ok: '交換した' }))) return;
+  noticeBusy = true;
+  renderNotice();
+  try {
+    const [row] = await run(db.from('items').select('id, category, data').eq('id', item.id));
+    const same = (other) => ['name', 'every', 'unit', 'last'].every((key) => other[key] === entry[key]);
+    const index = (row?.data.replace || []).findIndex(same);
+    if (index < 0) throw new Error('記録が変わっています。ページを再読み込みしてください');
+    const replace = row.data.replace.map((other, i) => (i === index ? { ...other, last: date } : other));
+    await runOne(db.from('items').update({ data: { ...row.data, replace }, updated_at: new Date().toISOString() }).eq('id', item.id));
+    itemsState.items = itemsState.items.map((other) => (other.id === item.id ? { ...other, replace } : other));
+    noticeRows = noticeRows.map((other) => (other.id === item.id ? { ...other, replace } : other));
+    toast('交換日を記録しました。');
+  } catch (error) {
+    toast(`保存できませんでした: ${error.message}`, { error: true });
+  }
+  noticeBusy = false;
+  renderNotice();
+  if (itemsActive && !itemEdit) renderItems();
+}
+
+function replaceBox(item) {
+  const box = infoBox('🔄 交換の時期');
+  box.classList.add('replace-box');
+  for (const entry of item.replace) {
+    const next = ReplaceCycle.nextDate(entry);
+    const row = el('div', 'replace-line');
+    const text = el('span', null, `${entry.name}（${entry.every}${entry.unit}ごと）`);
+    const when = el('span', 'replace-next', next ? `次は ${next.replaceAll('-', '/')}・${ReplaceCycle.daysText(ReplaceCycle.daysLeft(entry, today()))}` : '日付を確認してください');
+    row.append(text, when, actionButton('交換した', () => markReplaced(item, entry)));
+    box.append(row);
+  }
+  return box;
+}
+
+// ほかのタブからも、その物の詳細へ移る
+async function openItem(id) {
+  if (!(await canLeave())) return;
+  karaokeActive = false;
+  itemsActive = true;
+  store(LAST_KEY, 'items');
+  const loading = !itemsState.loaded && !itemsState.loading ? loadItems() : null;
+  render();
+  scrollActiveTab();
+  await loading;
+  const item = itemsState.items.find((other) => other.id === id);
+  if (item && itemsActive) openStainProduct(item);
+}
+
+$('notice-open').addEventListener('click', () => {
+  const [first] = dueItems();
+  if (first) openItem(first.item.id);
+});
+$('notice-done').addEventListener('click', () => {
+  const [first] = dueItems();
+  if (first) markReplaced(first.item, first.entry);
+});
+$('notice-close').addEventListener('click', () => {
+  noticeHidden = true;
+  renderNotice();
+});
+// 開いたまま日付が変わったときのため
+document.addEventListener('visibilitychange', () => { if (!document.hidden) renderNotice(); });
 
 /* サイズ表 */
 function renderSizes() {
@@ -975,7 +1231,7 @@ $('items-list').addEventListener('keydown', async (event) => {
 // 写真を保存する。リンクから作った写真（url つき）は、使っている所がある分だけ
 async function importPhotos(photoRows, itemRows) {
   const stored = await run(db.from('items').select('id, category, data'));
-  const sources = [...stored.map((row) => row.data), ...(itemRows || [])].flatMap((data) => [data, ...(data?.tips || [])]);
+  const sources = [...stored.map((row) => row.data), ...(itemRows || [])].flatMap((data) => [data, ...(data?.tips || []), ...bodyPhotoIds(data).map((id) => ({ photo_id: id }))]);
   const used = new Set(sources.flatMap((source) => [source?.photo_id, source?.image_url]).filter(Boolean));
   const rows = photoRows.filter((row) => !row.url || used.has(row.url) || used.has(row.id));
   for (let i = 0; i < rows.length; i += PHOTO_BATCH) {
