@@ -1,4 +1,4 @@
-/* パスワード生成
+/* 暗番生成
  * 作った文字列は保存も送信もしない。閉じたら画面からも消す。覚えるのは文字の種類と長さの設定だけ */
 const PASSWORD_KEY = 'memo.password';
 const PASSWORD_KINDS = {

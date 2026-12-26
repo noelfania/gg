@@ -72,7 +72,7 @@
         <span class="search-label">検索</span>
         <kbd>Ctrl K</kbd>
       </button>
-      <button id="open-password" class="icon-button password-trigger" type="button" aria-label="パスワード生成" title="パスワード生成">
+      <button id="open-password" class="icon-button password-trigger" type="button" aria-label="暗番生成" title="暗番生成">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="6.5" cy="13.5" r="3.5"/><path d="m9 11 7.5-7.5M13 7l2.5 2.5"/></svg>
       </button>
       <details class="menu account-menu">
@@ -290,7 +290,7 @@
 
   <dialog id="password-dialog" class="password-dialog" aria-labelledby="password-title">
     <div class="category-head">
-      <h2 id="password-title">パスワード生成</h2>
+      <h2 id="password-title">暗番生成</h2>
       <button id="password-close" type="button">閉じる</button>
     </div>
     <div class="password-body">
@@ -301,10 +301,10 @@
         <label class="switch"><span>記号 <small>(!-;…)</small></span><input id="password-symbol" type="checkbox" role="switch"></label>
       </div>
       <label class="password-length"><span>長さ (<span id="password-count">64</span>)</span><input id="password-length" type="range" min="4" max="128" value="64"></label>
-      <textarea id="password-result" class="password-result" rows="4" readonly autocomplete="off" spellcheck="false" aria-label="作ったパスワード"></textarea>
+      <textarea id="password-result" class="password-result" rows="4" readonly autocomplete="off" spellcheck="false" aria-label="作った暗番"></textarea>
       <div class="password-actions">
-        <button id="password-copy" class="primary" type="button" autofocus>コピー</button>
         <button id="password-refresh" type="button">作り直す</button>
+        <button id="password-copy" class="primary" type="button" autofocus>コピー</button>
       </div>
     </div>
   </dialog>
