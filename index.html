@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>マークダウンメモ帳</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <meta name="theme-color" content="#4f62e8">
+  <meta name="theme-color" content="#1155bb">
   <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>
 </head>
 <body>
   <div id="loading" class="loading" role="status" aria-label="読み込み中">
@@ -80,6 +81,12 @@
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3.2"/><path d="M3.5 17c1.2-3 3.6-4.4 6.5-4.4s5.3 1.4 6.5 4.4"/></svg>
         </summary>
         <div class="menu-list">
+          <div class="themes" role="group" aria-labelledby="themes-title">
+            <h2 id="themes-title">テーマ</h2>
+            <button type="button" data-theme="obang" aria-pressed="false">五方正色<span class="theme-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
+            <button type="button" data-theme="sanggeuk" aria-pressed="false">相剋間色<span class="theme-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
+            <button type="button" data-theme="sangsaeng" aria-pressed="false">相生間色<span class="theme-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
+          </div>
           <button id="open-backup" type="button">メモをバックアップ</button>
           <button id="logout" type="button">ログアウト</button>
         </div>
