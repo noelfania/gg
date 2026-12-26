@@ -21,7 +21,7 @@ const ALL_CAT = '';
 const NO_CAT = '未分類';
 const META_ID = 'meta:categories';
 const PLAN_ID = 'meta:floorplan';
-const isMetaId = (id) => [META_ID, PLAN_ID].includes(id);
+const isMetaId = (id) => String(id).startsWith('meta:'); // 並び順・間取り・バックアップの記録など、物ではない行
 const SPEC_LABELS = {
   size_name: 'サイズ', style_name: 'スタイル', color_name: '色', pattern_name: 'パターン', set_name: 'セット', flavor_name: '味',
   number_of_items: '個数', unit_count: '数量', connector_type: 'コネクター', platform_for_display: '対応機種', capacity: '容量',
@@ -1007,10 +1007,24 @@ const today = () => new Date().toLocaleDateString('sv-SE');
 const shortDate = (date) => date.slice(5).split('-').map(Number).join('/');
 const dueItems = () => ReplaceCycle.due(itemsState.listed ? itemsState.items : noticeRows, today());
 
+// 上に出すお知らせ。交換の時期（急ぐ順）の後に、メモのバックアップ（backup.js）
+const notices = () => [
+  ...dueItems().map(({ item, entry, next, days }) => ({
+    text: `🔔 ${itemName(item)}の${entry.name}：${ReplaceCycle.daysText(days)}（${shortDate(next)}）`,
+    late: days < 0,
+    done: '交換した',
+    disabled: noticeBusy || itemsState.loading, // 読んでいる途中に変えると、古い内容に戻って見える
+    onOpen: () => openItem(item.id),
+    onDone: () => markReplaced(item, entry),
+  })),
+  ...(window.backupNotices?.() ?? []),
+];
+
 function resetNotices() {
   noticeRows = [];
   noticeHidden = false;
   noticeIndex = 0;
+  window.resetBackup?.();
   renderNotice();
 }
 
@@ -1026,21 +1040,22 @@ async function loadNotices() {
 }
 
 function renderNotice() {
-  const rows = dueItems();
+  const rows = notices();
   noticeIndex = Math.max(0, Math.min(noticeIndex, rows.length - 1));
   const row = rows[noticeIndex];
   $('notice').hidden = noticeHidden || !row;
-  $('notice').classList.toggle('is-late', row?.days < 0);
+  $('notice').classList.toggle('is-late', Boolean(row?.late));
   $('notice-pager').hidden = rows.length < 2;
   $('notice-count').textContent = `${noticeIndex + 1}/${rows.length}`;
-  $('notice-open').textContent = row ? `🔔 ${itemName(row.item)}の${row.entry.name}：${ReplaceCycle.daysText(row.days)}（${shortDate(row.next)}）` : '';
+  $('notice-open').textContent = row?.text ?? '';
   $('notice-open').title = $('notice-open').textContent;
-  $('notice-done').disabled = noticeBusy || itemsState.loading; // 読んでいる途中に変えると、古い内容に戻って見える
+  $('notice-done').textContent = row?.done ?? '';
+  $('notice-done').disabled = Boolean(row?.disabled);
 }
 
 // 最後の次は最初に戻る
 function turnNotice(step) {
-  const { length } = dueItems();
+  const { length } = notices();
   if (length) noticeIndex = (noticeIndex + step + length) % length;
   renderNotice();
 }
@@ -1106,14 +1121,8 @@ const openItem = (id) => openHome(() => {
   if (item) openStainProduct(item);
 });
 
-$('notice-open').addEventListener('click', () => {
-  const row = dueItems()[noticeIndex];
-  if (row) openItem(row.item.id);
-});
-$('notice-done').addEventListener('click', () => {
-  const row = dueItems()[noticeIndex];
-  if (row) markReplaced(row.item, row.entry);
-});
+$('notice-open').addEventListener('click', () => notices()[noticeIndex]?.onOpen());
+$('notice-done').addEventListener('click', () => notices()[noticeIndex]?.onDone());
 $('notice-prev').addEventListener('click', () => turnNotice(-1));
 $('notice-next').addEventListener('click', () => turnNotice(1));
 $('notice-close').addEventListener('click', () => {
@@ -1493,12 +1502,7 @@ async function importItemFiles(files) {
 }
 
 function downloadJson(name, rows) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(rows, null, 1)], { type: 'application/json' }));
-  const link = el('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadFile(name, JSON.stringify(rows, null, 1), 'application/json');
 }
 
 async function exportItems() {

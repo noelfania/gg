@@ -274,15 +274,149 @@ function enableTasks(node) {
   });
 }
 
+/* 閲覧画面の行番号。表示された段落・項目・表の行・コードの行に、原文の行番号（data-line）を付ける。数字は CSS で左端に出す
+ * 改行の記号なしで次の行につながる文は、最初の行の番号だけになる */
+const BLOCK_TAGS = /^(P|UL|OL|DIV|PRE|BLOCKQUOTE|TABLE|HR|H[1-6])$/;
+
+function numberLines(node, text) {
+  const blocks = markdownBlocks(text);
+  if (blocks?.length !== node.children.length) return; // HTML を書いたときなど、原文と対応が取れない
+  const rows = text.split(/\r?\n/).map((row) => row.trim());
+  let last = -1;
+
+  const mark = (element, line) => {
+    if (!element || line <= last) return;
+    element.dataset.line = line + 1;
+    last = line;
+  };
+
+  // 段落の中の改行（行末の \ か空白2つ）の後にも番号を付ける
+  const markBreaks = (element, start) => {
+    let line = start;
+    const visit = (parent) => [...parent.childNodes].forEach((child) => {
+      if (child.nodeType === Node.TEXT_NODE) {
+        line += child.data.split('\n').length - 1;
+      } else if (child.nodeName === 'BR') {
+        line += 1;
+        const place = document.createElement('span');
+        child.after(place);
+        mark(place, line);
+      } else if (!BLOCK_TAGS.test(child.nodeName)) {
+        visit(child);
+      }
+    });
+    visit(element);
+  };
+
+  const markText = (element, token, line) => {
+    mark(element, line);
+    if (!/<br/i.test(token.raw)) markBreaks(element, line);
+  };
+
+  const markCode = (element, token, start) => {
+    const code = element.querySelector('code');
+    const first = token.codeBlockStyle === 'indented' ? start : start + 1; // ``` の行は表示されない
+    const parts = code.textContent.replace(/\n$/, '').split('\n').map((row, index) => {
+      const span = document.createElement('span');
+      span.textContent = row;
+      mark(span, first + index);
+      return span;
+    });
+    code.replaceChildren(...parts.flatMap((span) => [span, '\n']));
+  };
+
+  // 入れ子の中は字下げや > が外れているので、最初の行の文字で原文の行を探す
+  const findLine = (token, from) => {
+    const head = token.raw.replace(/^\n+/, '').split('\n')[0].trim();
+    const line = rows.findIndex((row, index) => index >= from && row.endsWith(head));
+    return line < 0 ? from : line;
+  };
+
+  const markInner = (element, tokens, start) => {
+    const elements = [...element.children].filter((child) => BLOCK_TAGS.test(child.nodeName));
+    let parts = tokens.filter(({ type }) => type !== 'space' && type !== 'def');
+    // 項目の間に空行がないリストの文は、段落にならず項目に直接入る
+    if (parts.length !== elements.length) parts = parts.filter(({ type }) => type !== 'text');
+    if (parts.length !== elements.length) return;
+    let from = element.nodeName === 'LI' && parts[0] !== tokens[0] ? start + 1 : start;
+    parts.forEach((token, index) => {
+      const line = findLine(token, from);
+      markBlock(elements[index], token, line);
+      from = Math.max(line, last) + 1;
+    });
+  };
+
+  const markBlock = (element, token, start) => {
+    if (token.type === 'list') {
+      let from = start;
+      token.items.forEach((item, index) => {
+        const li = element.children[index];
+        const line = findLine(item, from);
+        if (li.firstElementChild?.nodeName !== 'P') markText(li, item, line);
+        markInner(li, item.tokens, line);
+        from = Math.max(line, last) + 1;
+      });
+    } else if (token.type === 'blockquote') {
+      markInner(element, token.tokens, start);
+    } else if (token.type === 'table') {
+      // 2行目は区切りの行なので表示されない
+      element.querySelectorAll('tr').forEach((row, index) => mark(row.cells[0], start + index + (index ? 1 : 0)));
+    } else if (token.type === 'code') {
+      markCode(element, token, start);
+    } else if (token.type === 'paragraph' || token.type === 'text') {
+      markText(element, token, start);
+    } else {
+      mark(element, start);
+    }
+  };
+
+  blocks.forEach(({ start, token }, index) => markBlock(node.children[index], token, start));
+}
+
+/* 目次。見出しの階層を、広い画面では閲覧欄の左に、狭い画面ではツールバーの「目次」に出す */
+function headingTree(headings) {
+  const root = document.createElement('ul');
+  const parents = [{ level: 0, list: root }];
+  headings.forEach((heading) => {
+    const level = Number(heading.nodeName[1]);
+    while (parents[parents.length - 1].level >= level) parents.pop();
+    const parent = parents[parents.length - 1];
+    parent.list ??= parent.item.appendChild(document.createElement('ul'));
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = heading.textContent;
+    button.title = heading.textContent;
+    button.addEventListener('click', () => {
+      closeMenus();
+      const viewer = $('viewer');
+      viewer.scrollTop += heading.getBoundingClientRect().top - viewer.getBoundingClientRect().top - 12;
+    });
+    item.append(button);
+    parent.list.append(item);
+    parents.push({ level, item, list: null });
+  });
+  return root;
+}
+
+function renderToc() {
+  const headings = [...$('viewer').querySelectorAll('h1, h2, h3, h4, h5, h6')].filter((heading) => heading.textContent.trim());
+  for (const id of ['toc', 'toc-menu']) $(id).hidden = !headings.length;
+  for (const id of ['toc-tree', 'toc-menu-tree']) $(id).replaceChildren(headingTree(headings));
+}
+
 function renderViewer(tab) {
   $('viewer').innerHTML = renderMarkdown(tab.content);
   addCopyButtons($('viewer'));
+  numberLines($('viewer'), tab.content);
   enableTasks($('viewer'));
+  renderToc();
 }
 
 function renderNote() {
   const tab = karaokeActive || itemsActive ? null : activeTab();
   $('note').hidden = !tab;
+  for (const id of ['toc', 'toc-menu']) $(id).hidden = true; // 閲覧中だけ renderToc が出す
   $('empty').hidden = karaokeActive || itemsActive || Boolean(tab);
   if (!tab) return;
 
@@ -645,17 +779,21 @@ async function deleteTab() {
   if (!untouched) toast('削除しました。');
 }
 
+function downloadFile(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function downloadTab() {
   closeMenus();
   const tab = activeTab();
   if (!tab) return;
   const name = tabTitle(tab.content).replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'memo';
-  const url = URL.createObjectURL(new Blob([tab.content], { type: 'text/markdown;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${name}.md`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadFile(`${name}.md`, tab.content, 'text/markdown;charset=utf-8');
 }
 
 /* チェックリスト */
@@ -807,15 +945,52 @@ function markdownKeys(event) {
 /* マークダウンの編集欄（メモと持ち物で共通）
  * 入力欄・行番号・プレビュー・分割線・入力ガイドをつなぐ。判定は guide.js
  * - 行番号は、入力欄の後ろに同じ文字を透明で重ね、折り返しても位置をそろえる
- * - 狭い画面では入力欄とプレビューを切り替えて、1つずつ表示する */
+ * - 狭い画面では入力欄とプレビューを切り替えて、1つずつ表示する
+ * - プレビューは、入力欄で書いている所・見ている所についていく。プレビューを動かしても入力欄は動かない */
 const GUIDE_DELAY = 200;
+const CARET_ROOM = 40; // カーソルの行がプレビューの下端で切れないように空ける高さ
 const markdownEditors = new WeakMap(); // 入力欄 -> 編集欄
+
+// 画面に出る段落・リスト・コードなどが、原文の何行目から何行目までか（end は次の行、token は marked の解析結果）。分からなければ null
+function markdownBlocks(text) {
+  // marked は行頭のタブを空白にしてから分けるので、同じ形にして探す
+  const src = text.replace(/\r\n?/g, '\n').replace(/^( *)(\t+)/gm, (_, spaces, tabs) => spaces + '    '.repeat(tabs.length));
+  const blocks = [];
+  let pos = 0;
+  let line = 0;
+  for (const token of marked.lexer(text)) {
+    const { type, raw } = token;
+    if (type === 'space' || type === 'def') continue;
+    const body = raw.replace(/^\n+|\n+$/g, '');
+    const found = src.indexOf(body, pos);
+    if (found < 0) return null;
+    line += src.slice(pos, found).split('\n').length - 1;
+    const start = line;
+    line += body.split('\n').length - 1;
+    pos = found + body.length;
+    blocks.push({ start, end: line + 1, token });
+  }
+  return blocks;
+}
+
+// [行, 高さ] の表から、間を比例で補って値を求める。from は探す側の列
+function interpolate(points, value, from) {
+  const to = 1 - from;
+  let index = 0;
+  while (index < points.length - 1 && points[index + 1][from] <= value) index++;
+  const [a, b] = [points[index], points[index + 1]];
+  if (!b || value <= a[from]) return a[to];
+  return a[to] + ((b[to] - a[to]) * (value - a[from])) / (b[from] - a[from]);
+}
 
 function markdownEditor({ editor, source, lines, preview, divider, guide, toggle, drawPreview }) {
   let shownLines = [];
   let guideTimer = null;
   let composing = false;
   let guideIssue = null;
+  let blocks = null;
+  let blocksText = null;
+  let following = null; // 次の描画で合わせるもの
 
   const syncLines = () => {
     lines.style.width = `${source.clientWidth}px`; // スクロールバーの分を除く
@@ -885,6 +1060,79 @@ function markdownEditor({ editor, source, lines, preview, divider, guide, toggle
     guideTimer = setTimeout(updateGuide, GUIDE_DELAY);
   };
 
+  // 行と高さの表。上下の余白は、行 -1 から 0 まで・最後の行の次の1行分として扱う
+  const sourcePoints = () => {
+    const rows = [...lines.children];
+    const last = rows[rows.length - 1];
+    return [
+      [-1, 0],
+      ...rows.map((row, line) => [line, row.offsetTop]),
+      [rows.length, last.offsetTop + last.offsetHeight],
+      [rows.length + 1, source.scrollHeight],
+    ];
+  };
+
+  // 写真が後から届いて高さが変わるので、位置は毎回読む
+  const previewPoints = () => {
+    if (blocksText !== source.value) {
+      blocksText = source.value;
+      blocks = markdownBlocks(blocksText);
+    }
+    const nodes = [...preview.children];
+    const top = preview.getBoundingClientRect().top - preview.scrollTop;
+    // HTML を書いたときなど、原文と1対1にならなければ全体の比率で合わせる
+    const middle = blocks?.length === nodes.length ? blocks.flatMap(({ start, end }, index) => {
+      const box = nodes[index].getBoundingClientRect();
+      return [[start, box.top - top], [end, box.bottom - top]];
+    }) : [];
+    return [[-1, 0], ...middle, [shownLines.length + 1, preview.scrollHeight]];
+  };
+
+  // 入力欄で見ている所。上端では上端、下端では下端がそろうように、基準の高さをずらしていく
+  const viewedPlace = () => {
+    const room = source.scrollHeight - source.clientHeight;
+    const ratio = room > 0 ? Math.min(1, Math.max(0, source.scrollTop / room)) : 0;
+    return { line: interpolate(sourcePoints(), source.scrollTop + ratio * source.clientHeight, 1), ratio };
+  };
+
+  // カーソルのある所。範囲を選んでいるときや、入力欄の見えている範囲の外にあるときは null
+  const caretPlace = () => {
+    const { selectionStart: caret, selectionEnd, value } = source;
+    if (caret !== selectionEnd) return null;
+    const before = value.slice(0, caret).split('\n');
+    const line = before.length - 1;
+    const row = lines.children[line];
+    if (!row) return null;
+    const top = row.offsetTop - source.scrollTop;
+    if (top >= source.clientHeight || top + row.offsetHeight <= 0) return null;
+    const part = shownLines[line] ? before[line].length / shownLines[line].length : 0;
+    return { line: line + part, y: top + part * row.offsetHeight };
+  };
+
+  const showPlaces = (viewed, caret) => {
+    const height = preview.clientHeight;
+    if (!height || !(viewed || caret)) return;
+    const points = previewPoints();
+    if (viewed) preview.scrollTop = interpolate(points, viewed.line, 0) - viewed.ratio * height;
+    if (!caret) return;
+    const y = interpolate(points, caret.line, 0);
+    if (y >= preview.scrollTop && y + CARET_ROOM <= preview.scrollTop + height) return;
+    preview.scrollTop = y - Math.max(0, Math.min(caret.y, height - CARET_ROOM));
+  };
+
+  // 続けて呼ばれても、1回の描画につき1度だけ動かす
+  const followPreview = ({ viewed = false, caret = false }) => {
+    if (!following) {
+      requestAnimationFrame(() => {
+        const wanted = following;
+        following = null;
+        if (!source.clientHeight || !preview.clientHeight) return;
+        showPlaces(wanted.viewed && viewedPlace(), wanted.caret && caretPlace());
+      });
+    }
+    following = { viewed: viewed || Boolean(following?.viewed), caret: caret || Boolean(following?.caret) };
+  };
+
   const setPreview = (show) => {
     editor.classList.toggle('show-preview', show);
     toggle.textContent = show ? '書く' : 'プレビュー';
@@ -901,8 +1149,12 @@ function markdownEditor({ editor, source, lines, preview, divider, guide, toggle
     drawPreview(preview, source.value);
     renderLines();
     scheduleGuide();
+    followPreview({ caret: true });
   });
-  source.addEventListener('scroll', syncLines);
+  source.addEventListener('scroll', () => {
+    syncLines();
+    followPreview({ viewed: true });
+  });
   source.addEventListener('compositionstart', () => { composing = true; });
   source.addEventListener('compositionend', () => {
     composing = false;
@@ -915,8 +1167,13 @@ function markdownEditor({ editor, source, lines, preview, divider, guide, toggle
   });
   toggle.addEventListener('click', () => {
     const show = !editor.classList.contains('show-preview');
+    // 切り替えると入力欄の高さがなくなるので、先に位置を読む
+    const places = show && [viewedPlace(), caretPlace()];
     setPreview(show);
-    if (show) return;
+    if (show) {
+      showPlaces(...places);
+      return;
+    }
     syncLines();
     source.focus();
   });
@@ -940,17 +1197,23 @@ function markdownEditor({ editor, source, lines, preview, divider, guide, toggle
   const api = {
     setPreview,
     updateGuide,
-    scheduleGuide,
+    caretMoved() {
+      scheduleGuide();
+      followPreview({ caret: true });
+    },
     // 入力欄の内容を、プレビュー・行番号・ガイドに反映する
     refresh() {
       drawPreview(preview, source.value);
       renderLines();
       updateGuide();
+      followPreview({ viewed: true });
     },
     // 画面に残った内容を消す
     clear() {
       clearTimeout(guideTimer);
       guideIssue = null;
+      blocks = null;
+      blocksText = null;
       source.value = '';
       preview.replaceChildren();
       guide.textContent = '';
@@ -962,7 +1225,7 @@ function markdownEditor({ editor, source, lines, preview, divider, guide, toggle
   return api;
 }
 
-document.addEventListener('selectionchange', () => markdownEditors.get(document.activeElement)?.scheduleGuide());
+document.addEventListener('selectionchange', () => markdownEditors.get(document.activeElement)?.caretMoved());
 
 const noteEditor = markdownEditor({
   editor: $('editor'),
@@ -1292,7 +1555,7 @@ function clearScreen() {
   searchItems = [];
   noteEditor.clear();
   for (const id of ['karaoke-source', 'search-input']) $(id).value = '';
-  for (const id of ['viewer', 'karaoke-links', 'search-results', 'confirm-message']) $(id).replaceChildren();
+  for (const id of ['viewer', 'toc-tree', 'toc-menu-tree', 'karaoke-links', 'search-results', 'confirm-message']) $(id).replaceChildren();
   if ($('search-dialog').open) $('search-dialog').close();
   resetDeleteDialog();
   renderTabs();
@@ -1336,6 +1599,7 @@ async function showApp() {
   scrollActiveTab(); // 隠れている間はスクロールできない
   focusEditor();
   loadNotices(); // items.js
+  loadBackupState(); // backup.js
 }
 
 $('login').addEventListener('submit', async (event) => {

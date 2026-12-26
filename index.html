@@ -72,11 +72,15 @@
         <span class="search-label">検索</span>
         <kbd>Ctrl K</kbd>
       </button>
+      <button id="open-password" class="icon-button password-trigger" type="button" aria-label="パスワード生成" title="パスワード生成">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="6.5" cy="13.5" r="3.5"/><path d="m9 11 7.5-7.5M13 7l2.5 2.5"/></svg>
+      </button>
       <details class="menu account-menu">
         <summary class="icon-button" aria-label="アカウント">
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3.2"/><path d="M3.5 17c1.2-3 3.6-4.4 6.5-4.4s5.3 1.4 6.5 4.4"/></svg>
         </summary>
         <div class="menu-list">
+          <button id="open-backup" type="button">メモをバックアップ</button>
           <button id="logout" type="button">ログアウト</button>
         </div>
       </details>
@@ -121,6 +125,10 @@
         </dl>
         <button id="md-side-all" type="button">すべて見る</button>
       </aside>
+      <nav id="toc" class="toc toc-side" aria-label="目次" hidden>
+        <h2>目次</h2>
+        <div id="toc-tree"></div>
+      </nav>
     <section id="karaoke" class="panel karaoke" hidden>
       <div class="toolbar">
         <span id="karaoke-status" class="status"></span>
@@ -162,6 +170,10 @@
     <section id="note" class="panel" hidden>
       <div class="toolbar">
         <span id="status" class="status"></span>
+        <details id="toc-menu" class="menu toc-menu" hidden>
+          <summary>目次</summary>
+          <nav id="toc-menu-tree" class="menu-list toc" aria-label="目次"></nav>
+        </details>
         <button id="preview-toggle" class="preview-toggle" type="button" aria-pressed="false" hidden>プレビュー</button>
         <button class="hangul-toggle" type="button" hidden></button>
         <button id="edit" type="button" title="Ctrl+E">編集</button>
@@ -276,6 +288,27 @@
     </div>
   </dialog>
 
+  <dialog id="password-dialog" class="password-dialog" aria-labelledby="password-title">
+    <div class="category-head">
+      <h2 id="password-title">パスワード生成</h2>
+      <button id="password-close" type="button">閉じる</button>
+    </div>
+    <div class="password-body">
+      <div class="password-kinds">
+        <label class="switch"><span>大文字 <small>(ABC…)</small></span><input id="password-upper" type="checkbox" role="switch" checked></label>
+        <label class="switch"><span>数字 <small>(123…)</small></span><input id="password-number" type="checkbox" role="switch" checked></label>
+        <label class="switch"><span>小文字 <small>(abc…)</small></span><input id="password-lower" type="checkbox" role="switch" checked></label>
+        <label class="switch"><span>記号 <small>(!-;…)</small></span><input id="password-symbol" type="checkbox" role="switch"></label>
+      </div>
+      <label class="password-length"><span>長さ (<span id="password-count">64</span>)</span><input id="password-length" type="range" min="4" max="128" value="64"></label>
+      <textarea id="password-result" class="password-result" rows="4" readonly autocomplete="off" spellcheck="false" aria-label="作ったパスワード"></textarea>
+      <div class="password-actions">
+        <button id="password-copy" class="primary" type="button" autofocus>コピー</button>
+        <button id="password-refresh" type="button">作り直す</button>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="category-dialog" class="category-dialog" aria-labelledby="category-title">
     <div class="category-head">
       <h2 id="category-title">カテゴリ編集</h2>
@@ -286,6 +319,19 @@
       <input id="category-name" type="text" placeholder="新しいカテゴリ" aria-label="新しいカテゴリ" autocomplete="off">
       <button class="primary" type="submit">追加</button>
     </form>
+  </dialog>
+
+  <dialog id="backup-dialog" class="category-dialog" aria-labelledby="backup-title">
+    <div class="category-head">
+      <h2 id="backup-title">メモをバックアップ</h2>
+      <button id="backup-close" type="button">閉じる</button>
+    </div>
+    <p id="backup-status" class="backup-status" role="status"></p>
+    <label class="backup-all"><input id="backup-all" type="checkbox"><span>すべて選ぶ</span><span id="backup-count" class="backup-date"></span></label>
+    <ul id="backup-list" class="category-list backup-list"></ul>
+    <div class="dialog-actions backup-actions">
+      <button id="backup-save" class="primary" type="button">1つのファイルでダウンロード</button>
+    </div>
   </dialog>
 
   <dialog id="photo-dialog" class="photo-dialog" aria-label="写真">
@@ -328,8 +374,10 @@
   <script src="guide.js"></script>
   <script src="replace.js"></script>
   <script src="app.js"></script>
+  <script src="password.js"></script>
   <script src="photos.js"></script>
   <script src="items.js"></script>
+  <script src="backup.js"></script>
   <script src="stains.js"></script>
   <script src="floorplan.js"></script>
 </body>
