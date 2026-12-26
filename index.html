@@ -96,6 +96,27 @@
     </nav>
 
     <div class="workspace">
+      <aside id="md-side" class="md-side" aria-label="マークダウン記法" hidden>
+        <div class="md-side-head"><h2>記法</h2><kbd>Ctrl /</kbd><button id="md-side-close" type="button" aria-label="記法を隠す" title="隠す（Ctrl+/ で戻す）">×</button></div>
+        <dl>
+          <dt>見出し</dt><dd><pre># 大  ## 中  ### 小</pre></dd>
+          <dt>太字</dt><dd><pre>**太字**</pre></dd>
+          <dt>リスト</dt><dd><pre>- 項目
+  - 子（Tab）</pre></dd>
+          <dt>番号</dt><dd><pre>1. 項目</pre></dd>
+          <dt>チェック</dt><dd><pre>- [ ] 未完了
+- [x] 完了</pre></dd>
+          <dt>引用</dt><dd><pre>&gt; 引用</pre></dd>
+          <dt>リンク</dt><dd><pre>[表示名](URL)</pre></dd>
+          <dt>コード</dt><dd><pre>`コード`</pre></dd>
+          <dt>表</dt><dd><pre>| 列1 | 列2 |
+|---|---|
+| A | B |</pre></dd>
+          <dt>改行</dt><dd><pre>行末に \</pre></dd>
+          <dt>段落</dt><dd>空行を入れる</dd>
+        </dl>
+        <button id="md-side-all" type="button">すべて見る</button>
+      </aside>
     <section id="karaoke" class="panel karaoke" hidden>
       <div class="toolbar">
         <span id="karaoke-status" class="status"></span>
@@ -169,27 +190,6 @@
       <button id="empty-add" class="primary" type="button">新しいメモ</button>
     </section>
 
-      <aside id="md-side" class="md-side" aria-label="マークダウン記法" hidden>
-        <div class="md-side-head"><h2>記法</h2><kbd>Ctrl /</kbd><button id="md-side-close" type="button" aria-label="記法を隠す" title="隠す（Ctrl+/ で戻す）">×</button></div>
-        <dl>
-          <dt>見出し</dt><dd><pre># 大  ## 中  ### 小</pre></dd>
-          <dt>太字</dt><dd><pre>**太字**</pre></dd>
-          <dt>リスト</dt><dd><pre>- 項目
-  - 子（Tab）</pre></dd>
-          <dt>番号</dt><dd><pre>1. 項目</pre></dd>
-          <dt>チェック</dt><dd><pre>- [ ] 未完了
-- [x] 完了</pre></dd>
-          <dt>引用</dt><dd><pre>&gt; 引用</pre></dd>
-          <dt>リンク</dt><dd><pre>[表示名](URL)</pre></dd>
-          <dt>コード</dt><dd><pre>`コード`</pre></dd>
-          <dt>表</dt><dd><pre>| 列1 | 列2 |
-|---|---|
-| A | B |</pre></dd>
-          <dt>改行</dt><dd><pre>行末に \</pre></dd>
-          <dt>段落</dt><dd>空行を入れる</dd>
-        </dl>
-        <button id="md-side-all" type="button">すべて見る</button>
-      </aside>
     </div>
 
     <footer class="footer">

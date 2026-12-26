@@ -207,7 +207,7 @@ kbd {
 .notice .notice-close { width: 28px; padding: 0; border: 0; background: none; color: inherit; font-size: 16px; }
 
 /* 記法の欄（広い画面でマークダウンを編集している間） */
-.md-side { flex: none; width: 220px; padding: 12px 14px; border: 1px solid var(--line); border-width: 1px 0 1px 1px; background: var(--bg); overflow: auto; font-size: 12px; }
+.md-side { flex: none; width: 220px; padding: 12px 14px; border: 1px solid var(--line); border-width: 1px 1px 1px 0; background: var(--bg); overflow: auto; font-size: 12px; }
 .md-side-head { display: flex; align-items: center; gap: 8px; }
 .md-side-head h2 { margin: 0; font-size: 13px; }
 .md-side-head button { width: 24px; height: 24px; margin-left: auto; padding: 0; border: 0; background: none; color: var(--muted); }
