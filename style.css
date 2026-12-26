@@ -64,6 +64,7 @@
   --gutter: 20px;
   --mono: ui-monospace, "Cascadia Code", Consolas, "D2Coding", monospace;
   --split: 50%;
+  --text-scale: 1; /* 本文の文字サイズ（切り替えは theme.js） */
   --header-height: 36px;
   --header-button: 28px;
   --header-search: 26px;
@@ -324,8 +325,11 @@ kbd {
 .menu-list button:hover { background: var(--surface-2); }
 .menu-list .danger-text { color: var(--danger); }
 .themes { display: grid; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
-.themes h2 { margin: 4px 12px; color: var(--muted); font-size: 12px; }
-.themes button[aria-pressed="true"] { background: var(--accent-soft); font-weight: 700; }
+:is(.themes, .text-sizes) h2 { margin: 4px 12px; color: var(--muted); font-size: 12px; }
+.text-sizes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.text-sizes h2 { grid-column: 1 / -1; }
+.text-sizes button { justify-content: center; padding: 0 6px; font-variant-numeric: tabular-nums; }
+:is(.themes, .text-sizes) button[aria-pressed="true"] { background: var(--accent-soft); font-weight: 700; }
 .theme-dots { display: flex; gap: 3px; margin-left: auto; padding-left: 14px; }
 .theme-dots i { width: 13px; height: 13px; border: 1px solid var(--line-strong); border-radius: 50%; }
 .theme-dots i:nth-child(1) { background: var(--c1); }
@@ -419,7 +423,7 @@ textarea {
   outline: 0;
   background: var(--surface);
   color: var(--text);
-  font: 14px/1.75 var(--mono);
+  font: calc(14px * var(--text-scale))/1.75 var(--mono);
   tab-size: 2;
   resize: none;
 }
@@ -436,9 +440,9 @@ textarea::placeholder { color: var(--muted); opacity: .7; }
 /* 行番号（.source と文字の位置をそろえるため、フォントと余白は同じ値にする） */
 .source-wrap { --line-gutter: 52px; --source-pad: 24px; position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--surface); }
 .source { position: relative; display: block; padding-left: var(--line-gutter); padding-right: var(--source-pad); background: transparent; }
-.source-lines { position: absolute; top: 0; left: 0; padding: 20px 0; color: transparent; font: 14px/1.75 var(--mono); tab-size: 2; counter-reset: line; pointer-events: none; user-select: none; }
+.source-lines { position: absolute; top: 0; left: 0; padding: 20px 0; color: transparent; font: calc(14px * var(--text-scale))/1.75 var(--mono); tab-size: 2; counter-reset: line; pointer-events: none; user-select: none; }
 .source-lines > div { position: relative; padding: 0 var(--source-pad) 0 var(--line-gutter); counter-increment: line; overflow-wrap: break-word; white-space: pre-wrap; }
-.source-lines > div::before { content: counter(line); position: absolute; top: 0; left: 0; width: calc(var(--line-gutter) - 14px); color: var(--muted); font-size: 12px; line-height: 24.5px; text-align: right; opacity: .7; }
+.source-lines > div::before { content: counter(line); position: absolute; top: 0; left: 0; width: calc(var(--line-gutter) - 14px); color: var(--muted); font-size: calc(12px * var(--text-scale)); line-height: calc(24.5px * var(--text-scale)); text-align: right; opacity: .7; }
 .source-lines > .has-issue { background: color-mix(in srgb, var(--mark) 40%, transparent); }
 .source-lines > .is-current { background: var(--mark); box-shadow: inset 4px 0 var(--c-note); }
 .source-lines > .has-issue::before { color: var(--text); font-weight: 700; opacity: 1; }
@@ -450,12 +454,12 @@ textarea::placeholder { color: var(--muted); opacity: .7; }
 .guide:focus-visible { outline-offset: -2px; }
 
 /* マークダウン */
-.markdown { min-width: 0; padding: 20px 28px; overflow: auto; overflow-wrap: anywhere; line-height: 1.75; }
+.markdown { min-width: 0; padding: 20px 28px; overflow: auto; overflow-wrap: anywhere; font-size: calc(15px * var(--text-scale)); line-height: 1.75; }
 .viewer { --line-gutter: 52px; position: relative; flex: 1; }
 .markdown.viewer { padding-left: var(--line-gutter); }
 /* 行番号。top を指定せず文字の高さに置き、left だけを閲覧欄の左端にそろえる。
    途中の要素に position を付けると左端がずれる。line-height の 1lh は親の行の高さ */
-.viewer [data-line]::before { content: attr(data-line); position: absolute; left: 0; width: calc(var(--line-gutter) - 14px); color: var(--muted); font: 400 12px var(--mono); line-height: 1lh; letter-spacing: 0; text-align: right; text-indent: 0; white-space: nowrap; opacity: .7; pointer-events: none; }
+.viewer [data-line]::before { content: attr(data-line); position: absolute; left: 0; width: calc(var(--line-gutter) - 14px); color: var(--muted); font: 400 calc(12px * var(--text-scale)) var(--mono); line-height: 1lh; letter-spacing: 0; text-align: right; text-indent: 0; white-space: nowrap; opacity: .7; pointer-events: none; }
 .viewer hr[data-line]::before { margin-top: -.9em; }
 .viewer .code-block { display: grid; grid-template-columns: minmax(0, 1fr); position: static; margin: 13px 0; }
 .viewer .code-block > * { grid-area: 1 / 1; }
@@ -489,10 +493,10 @@ textarea::placeholder { color: var(--muted); opacity: .7; }
 .markdown li:has(> input:checked), .markdown li:has(> p > input:checked) { color: var(--muted); text-decoration: line-through; }
 
 /* 노래방 */
-.karaoke-links { flex: 1; min-height: 0; padding: 8px var(--gutter) 24px; overflow: auto; }
+.karaoke-links { flex: 1; min-height: 0; padding: 8px var(--gutter) 24px; overflow: auto; font-size: calc(15px * var(--text-scale)); }
 .karaoke-group + .karaoke-group { margin-top: 8px; }
-.karaoke-group h3 { display: flex; align-items: center; gap: 8px; margin: 14px 0 10px; font-size: 15px; }
-.karaoke-group h3 .count { padding: 0 8px; border-radius: 999px; background: var(--karaoke-soft); color: var(--karaoke); font-size: 12px; font-weight: 600; line-height: 1.7; }
+.karaoke-group h3 { display: flex; align-items: center; gap: 8px; margin: 14px 0 10px; font-size: calc(15px * var(--text-scale)); }
+.karaoke-group h3 .count { padding: 0 8px; border-radius: 999px; background: var(--karaoke-soft); color: var(--karaoke); font-size: calc(12px * var(--text-scale)); font-weight: 600; line-height: 1.7; }
 .song-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .song {
   display: flex;
@@ -508,12 +512,12 @@ textarea::placeholder { color: var(--muted); opacity: .7; }
   transition: border-color .15s, box-shadow .15s, transform .15s;
 }
 a.song:hover { border-color: var(--karaoke); box-shadow: var(--shadow); transform: translateY(-1px); }
-.song .num { flex: none; min-width: 1.6em; color: var(--muted); font: 12px var(--mono); text-align: right; }
+.song .num { flex: none; min-width: 1.6em; color: var(--muted); font: calc(12px * var(--text-scale)) var(--mono); text-align: right; }
 .song .name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
 a.song svg { flex: none; width: 15px; height: 15px; color: var(--muted); opacity: 0; transition: opacity .15s; }
 a.song:hover svg, a.song:focus-visible svg { opacity: 1; color: var(--karaoke); }
 div.song { flex-wrap: wrap; row-gap: 8px; }
-.song-actions { display: flex; flex: 0 0 100%; flex-wrap: wrap; gap: 4px; padding-left: 29px; /* .num width (1.6em × 12px) + gap */ }
+.song-actions { display: flex; flex: 0 0 100%; flex-wrap: wrap; gap: 4px; padding-left: calc(19px * var(--text-scale) + 10px); /* .num の幅（1.6em × 12px）+ gap */ }
 .song-btn {
   padding: 3px 8px;
   border: 1px solid var(--line);
@@ -744,11 +748,11 @@ dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); 
 .stain-art { display: block; width: 100%; height: 100%; background: #eef1f5; }
 .stain-art svg { display: block; width: 100%; height: 100%; padding: 10%; }
 .stain-art g { stroke: none; }
-.stain-cause { margin: 0 0 14px; font-size: 14px; font-weight: 600; white-space: pre-line; }
+.stain-cause { margin: 0 0 14px; font-size: calc(14px * var(--text-scale)); font-weight: 600; white-space: pre-line; }
 .items-detail > .item-box { margin-bottom: 12px; }
-.stain-steps, .stain-avoid ul { display: grid; gap: 8px; margin: 0; padding-left: 22px; font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+.stain-steps, .stain-avoid ul { display: grid; gap: 8px; margin: 0; padding-left: 22px; font-size: calc(14px * var(--text-scale)); line-height: 1.65; overflow-wrap: anywhere; }
 .stain-steps li::marker { color: var(--accent); font-weight: 700; }
-.stain-why { margin: 0; font-size: 14px; line-height: 1.75; white-space: pre-line; overflow-wrap: anywhere; }
+.stain-why { margin: 0; font-size: calc(14px * var(--text-scale)); line-height: 1.75; white-space: pre-line; overflow-wrap: anywhere; }
 .stain-avoid { border-color: var(--danger); }
 .stain-avoid h3 { color: var(--danger); }
 .stain-products { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
@@ -840,7 +844,7 @@ button.plan-room:hover { border-color: var(--accent); background: var(--accent-s
 .item-body > * { max-width: 860px; }
 .item-body th { white-space: nowrap; }
 .item-body td { min-width: 6.5em; }
-.body-photo { display: inline-grid; gap: 4px; width: 200px; max-width: 100%; height: auto; padding: 0; border: 0; background: none; color: var(--muted); font-size: 11.5px; line-height: 1.4; text-align: left; white-space: normal; vertical-align: top; }
+.body-photo { display: inline-grid; gap: 4px; width: 200px; max-width: 100%; height: auto; padding: 0; border: 0; background: none; color: var(--muted); font-size: calc(11.5px * var(--text-scale)); line-height: 1.4; text-align: left; white-space: normal; vertical-align: top; }
 .body-photo-image { display: grid; place-items: center; min-height: 80px; border-radius: var(--radius-sm); background: var(--surface-2); overflow: hidden; }
 .body-photo-image img { display: block; width: 100%; border-radius: 0; }
 .body-photo:hover .body-photo-image { outline: 2px solid var(--accent); }
@@ -917,8 +921,8 @@ button.plan-room:hover { border-color: var(--accent); background: var(--accent-s
   .typing :is(.header, .tabbar, .footer, .items-bar, .notice) { display: none; }
   .toasts { top: calc(var(--app-top, 0px) + var(--app-height, 100vh) - 12px); bottom: auto; transform: translateY(-100%); }
   /* iPhone は 16px 未満の入力欄を拡大し、保存ボタンが画面の外に出る */
-  .items :is(input, select, textarea, .source-lines), #search-input { font-size: 16px; }
-  .items .source-lines > div::before { line-height: 28px; }
+  .items :is(input, select, textarea, .source-lines), textarea, .source-lines, #search-input { font-size: 16px; }
+  .source-lines > div::before { font-size: 12px; line-height: 28px; }
   /* 説明を書いている間は、入力欄だけを広く見せる */
   .typing .item-form:has(.source:focus) :is(.form-head, .form-replace) { display: none; }
   .typing .item-form:has(.source:focus) > .editor { flex-basis: 0; }
