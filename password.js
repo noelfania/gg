@@ -68,7 +68,4 @@ $('password-length').addEventListener('input', changePasswordSettings);
 $('password-refresh').addEventListener('click', drawPassword);
 $('password-copy').addEventListener('click', () => copyCode($('password-copy'), $('password-result').value));
 $('password-close').addEventListener('click', () => $('password-dialog').close());
-$('password-dialog').addEventListener('click', (event) => {
-  if (event.target === $('password-dialog')) $('password-dialog').close();
-});
 $('password-dialog').addEventListener('close', () => { $('password-result').value = ''; });
