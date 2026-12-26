@@ -681,6 +681,7 @@ function drawBody(node, text) {
     if (img.alt) button.append(el('span', 'body-photo-caption', img.alt));
     img.replaceWith(button);
   });
+  addCopyButtons(node);
 }
 
 // 新しい物の説明に、はじめから入れておくひな形

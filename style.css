@@ -380,6 +380,10 @@ textarea::placeholder { color: var(--muted); opacity: .7; }
 .markdown code { padding: .15em .4em; border-radius: 5px; background: var(--surface-2); font: .88em var(--mono); }
 .markdown pre { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); overflow-x: auto; line-height: 1.55; }
 .markdown pre code { padding: 0; background: none; }
+.code-block { position: relative; }
+.markdown > .code-block:first-child pre { margin-top: 0; }
+.code-block pre { padding-right: 104px; }
+.code-copy { position: absolute; top: 8px; right: 8px; height: 28px; padding: 0 10px; color: var(--muted); font-size: 12px; }
 .markdown blockquote { margin: .8em 0; padding: .2em 0 .2em 14px; border-left: 3px solid var(--accent); color: var(--muted); }
 .markdown table { border-collapse: collapse; margin: .8em 0; font-size: .95em; }
 .markdown th, .markdown td { padding: 6px 12px; border: 1px solid var(--line); }

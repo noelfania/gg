@@ -49,6 +49,36 @@ function renderMarkdown(text) {
   return DOMPurify.sanitize(marked.parse(text));
 }
 
+async function copyCode(button, text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    toast('コピーできませんでした。文字を選んでコピーしてください', { error: true });
+    return;
+  }
+  button.textContent = '✓ コピー済み';
+  clearTimeout(button.copyTimer);
+  button.copyTimer = setTimeout(() => { button.textContent = 'コピー'; }, 1500);
+}
+
+// コードブロックの右上にコピーボタンを付ける。横に長いコードを送っても動かないように、外側の箱に置く
+function addCopyButtons(node) {
+  node.querySelectorAll('pre').forEach((pre) => {
+    const text = pre.textContent.replace(/\n$/, '');
+    if (!text) return;
+    const box = document.createElement('div');
+    box.className = 'code-block';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'code-copy';
+    button.textContent = 'コピー';
+    button.title = 'コードをコピー';
+    button.addEventListener('click', () => copyCode(button, text));
+    pre.replaceWith(box);
+    box.append(pre, button);
+  });
+}
+
 function activeTab() {
   return tabs.find((tab) => tab.key === activeKey) || null;
 }
@@ -246,6 +276,7 @@ function enableTasks(node) {
 
 function renderViewer(tab) {
   $('viewer').innerHTML = renderMarkdown(tab.content);
+  addCopyButtons($('viewer'));
   enableTasks($('viewer'));
 }
 
@@ -941,7 +972,10 @@ const noteEditor = markdownEditor({
   divider: $('divider'),
   guide: $('guide'),
   toggle: $('preview-toggle'),
-  drawPreview: (node, text) => { node.innerHTML = renderMarkdown(text); },
+  drawPreview: (node, text) => {
+    node.innerHTML = renderMarkdown(text);
+    addCopyButtons(node);
+  },
 });
 
 /* 記法一覧。広い画面でマークダウンを編集している間は、右の欄に出したままにする */
