@@ -158,11 +158,12 @@ async function savePhotos(rows) {
 // 説明（マークダウン）の中の写真: ![説明](photo:<id>)
 const BODY_PHOTO = /photo:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/gi;
 const bodyPhotoIds = (data) => [...String(data?.body ?? '').matchAll(BODY_PHOTO)].map((match) => match[1]);
-const photoIds = (data) => [data?.photo_id, ...bodyPhotoIds(data)].filter(isPhotoId);
+const ingredientPhotoIds = (data) => (Array.isArray(data?.ingredients) ? data.ingredients.map((row) => row?.photo_id) : []); // レシピの材料
+const photoIds = (data) => [data?.photo_id, ...bodyPhotoIds(data), ...ingredientPhotoIds(data)].filter(isPhotoId);
 
 // before が使っていた写真のうち、もうどこからも使われていないものを消す
 async function removeUnusedPhotos(before) {
-  const used = new Set([...itemsState.items, ...itemsState.stains].flatMap(photoIds));
+  const used = new Set([...itemsState.items, ...itemsState.stains, ...itemsState.recipes].flatMap(photoIds));
   const unused = [...new Set(photoIds(before))].filter((id) => !used.has(id));
   if (!unused.length) return;
   try {

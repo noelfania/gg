@@ -103,6 +103,7 @@
     <nav class="tabbar">
       <div id="tabs" class="tabs" role="tablist">
         <button id="karaoke-tab" class="tab karaoke-tab" type="button" role="tab" aria-selected="false"><span class="tab-icon" aria-hidden="true">🎤</span><span class="tab-label">노래방</span></button>
+        <button id="recipes-tab" class="tab" type="button" role="tab" aria-selected="false"><span class="tab-icon" aria-hidden="true">🍳</span>요리 레시피</button>
         <button id="plan-tab" class="tab items-tab" type="button" role="tab" aria-selected="false"><span class="tab-icon" aria-hidden="true">🗺️</span>間取り</button>
         <button id="items-tab" class="tab items-tab" type="button" role="tab" aria-selected="false">持ち物</button>
         <button id="sizes-tab" class="tab items-tab" type="button" role="tab" aria-selected="false"><span class="tab-icon" aria-hidden="true">👕</span>サイズ</button>
@@ -349,6 +350,23 @@
     </div>
   </dialog>
 
+  <dialog id="ih-dialog" class="ih-dialog" lang="ko" aria-labelledby="ih-title">
+    <div class="category-head">
+      <h2 id="ih-title">IH 버튼 표</h2>
+      <button id="ih-close" type="button" lang="ja">閉じる</button>
+    </div>
+    <h3>「加熱」 버튼: 화력 (온도가 아님)</h3>
+    <ul id="ih-heats" class="ih-levels"></ul>
+    <h3>「揚げ物」 버튼: 기름 온도</h3>
+    <ul id="ih-fries" class="ih-levels"></ul>
+    <ul class="ih-cautions">
+      <li>튀김은 반드시 「揚げ物」 버튼으로 한다. 「加熱」으로 튀기지 않는다</li>
+      <li>기름은 900g 이상 넣고, 예열을 시작한 뒤에는 더 넣지 않는다</li>
+      <li>튀기는 동안 뚜껑을 덮지 않고, 자리를 떠나지 않는다</li>
+    </ul>
+    <div class="dialog-actions"><button id="ih-item" type="button" lang="ja">持ち物で見る</button></div>
+  </dialog>
+
   <dialog id="photo-dialog" class="photo-dialog" aria-label="写真">
     <img id="photo-large" alt="">
     <div class="photo-foot">
@@ -396,5 +414,6 @@
   <script src="backup.js"></script>
   <script src="stains.js"></script>
   <script src="floorplan.js"></script>
+  <script src="recipes.js"></script>
 </body>
 </html>

@@ -4,6 +4,7 @@
  * - カテゴリの並び順と空のカテゴリは、items の特別な行 META_ID に入れる（一覧・件数・検索には出さない）
  * - 「間取り」は特別な行 PLAN_ID に入れる。表示と編集は floorplan.js
  * - 「よごれ」（汚れ別の落とし方）は items の id が stain: の行。表示と編集は stains.js
+ * - 「エンタメ」の「요리 레시피」は id が recipe: の行。一覧の枠はここを使い、中身は recipes.js
  * - 写真は photo_id だけを持ち、本体は photos テーブル（photos.js）
  * - 物の説明は data.body（マークダウン）。表示・編集・検索はこれだけを使う
  *   body のない古い形式のデータ（spec・usage・tips など）は、読み込み・取り込みのときに変換し、元の項目は外す
@@ -37,6 +38,9 @@ const itemsState = {
   items: [],
   sizes: [],
   stains: [],
+  recipes: [],
+  recipesOpen: false, // 「家」ではなくレシピを見ている
+  otherView: { selectedId: null, showDetail: false }, // 「家」とレシピのうち、見ていない方の選択
   catOrder: [],
   rooms: [], // 間取り
   roomId: null, // 間取りから開いた部屋。その部屋のカテゴリの物だけを出す
@@ -53,11 +57,11 @@ let loadTurn = 0; // 読んでいる間にログアウト・読み直しをし�
 function resetItems() {
   loadTurn += 1;
   itemEdit = null;
-  Object.assign(itemsState, { loaded: false, listed: false, loading: false, error: '', items: [], sizes: [], stains: [], catOrder: [], rooms: [], roomId: null, goodsCat: ALL_CAT, selectedId: null, showDetail: false });
+  Object.assign(itemsState, { loaded: false, listed: false, loading: false, error: '', items: [], sizes: [], stains: [], recipes: [], recipesOpen: false, otherView: { selectedId: null, showDetail: false }, catOrder: [], rooms: [], roomId: null, goodsCat: ALL_CAT, selectedId: null, showDetail: false });
   clearPhotos();
   resetNotices();
   for (const id of ['items-cats', 'items-list', 'items-detail', 'items-sizes', 'items-plan']) $(id).replaceChildren();
-  if ($('category-dialog').open) $('category-dialog').close();
+  for (const id of ['category-dialog', 'ih-dialog']) if ($(id).open) $(id).close();
 }
 
 function el(tag, className, text) {
@@ -97,12 +101,13 @@ async function loadItems() {
   Object.assign(itemsState, { loading: true, loaded: false, listed: false, error: '' });
   renderItems();
   try {
-    const goods = (columns) => run(db.from('items').select(columns).not('id', 'like', 'stain:%').not('id', 'like', 'meta:%'));
+    const goods = (columns) => run(db.from('items').select(columns).not('id', 'like', 'stain:%').not('id', 'like', 'recipe:%').not('id', 'like', 'meta:%'));
     const full = goods('id, category, data');
     full.catch(() => {}); // 失敗は下の await で受ける
-    const [list, stains, metas, sizes] = await Promise.all([
+    const [list, stains, recipes, metas, sizes] = await Promise.all([
       goods(LIST_COLUMNS),
       run(db.from('items').select('id, data').like('id', 'stain:%')),
+      run(db.from('items').select('id, data').like('id', 'recipe:%')),
       run(db.from('items').select('id, data').like('id', 'meta:%')),
       run(db.from('sizes').select('id, brand, kind, size, note').order('id')),
     ]);
@@ -111,6 +116,7 @@ async function loadItems() {
     itemsState.catOrder = (meta(META_ID)?.order || []).filter((name) => typeof name === 'string' && name);
     itemsState.rooms = readRooms(meta(PLAN_ID));
     itemsState.stains = stains.map((row) => ({ ...row.data, id: row.id }));
+    itemsState.recipes = recipes.map((row) => ({ ...row.data, id: row.id }));
     itemsState.items = list.map((row) => ({ ...row, category: row.category || NO_CAT }));
     itemsState.sizes = sizes;
     sortItems();
@@ -164,6 +170,7 @@ function sortItems() {
   itemsState.items.sort((a, b) => (order.get(a.category) - order.get(b.category)) || (a.group ?? 0) - (b.group ?? 0));
   itemsState.sizes.sort((a, b) => a.brand.localeCompare(b.brand, 'en', { sensitivity: 'base' }) || a.id - b.id);
   sortStains();
+  sortRecipes();
 }
 
 function setCat(value) {
@@ -257,12 +264,25 @@ function saveItemEdit() {
 }
 
 async function selectItems() {
-  if (itemsActive || !(await canLeave())) return;
-  karaokeActive = false;
-  itemsActive = true;
-  store(LAST_KEY, 'items');
+  if ((itemsActive && !recipesMode()) || !(await canLeave())) return;
+  openItemsPanel(false);
   render();
   scrollActiveTab();
+}
+
+// 「家」とレシピは同じ枠を使う。切り替えても、それぞれ選んでいたものを覚えておく
+function showRecipes(on) {
+  if (itemsState.recipesOpen === on) return;
+  const { selectedId, showDetail, otherView } = itemsState;
+  Object.assign(itemsState, otherView, { recipesOpen: on, otherView: { selectedId, showDetail } });
+}
+
+function openItemsPanel(recipes) {
+  showRecipes(recipes);
+  karaokeActive = false;
+  itemsActive = true;
+  if (recipes) funPage = 'recipes';
+  store(LAST_KEY, recipes ? 'recipes' : 'items');
 }
 
 // 「家」の中のページ（持ち物・サイズ・よごれ）を開く
@@ -335,20 +355,30 @@ function searchHome(words) {
   return [...groups.filter(isOpen), ...groups.filter((group) => !isOpen(group))].map(([, group]) => group);
 }
 
-const sizesMode = () => itemsState.cat === SIZE_CAT;
-const stainsMode = () => itemsState.cat === STAIN_CAT;
-const planMode = () => itemsState.cat === PLAN_CAT;
-const activeItemPage = () => Object.keys(PAGE_CATS).find((page) => PAGE_CATS[page] === itemsState.cat) || 'items-tab';
+// app.js から、上のメニューを決めるために聞かれる
+function recipesMode() {
+  return itemsState.recipesOpen;
+}
+
+const sizesMode = () => !recipesMode() && itemsState.cat === SIZE_CAT;
+const stainsMode = () => !recipesMode() && itemsState.cat === STAIN_CAT;
+const planMode = () => !recipesMode() && itemsState.cat === PLAN_CAT;
+function activeItemPage() {
+  if (recipesMode()) return 'recipes-tab';
+  return Object.keys(PAGE_CATS).find((page) => PAGE_CATS[page] === itemsState.cat) || 'items-tab';
+}
 
 /* 描画 */
 function renderItems() {
-  for (const id of ['plan-tab', 'items-tab', 'sizes-tab', 'stains-tab']) $(id).setAttribute('aria-selected', String(itemsActive && id === activeItemPage()));
+  for (const id of ['recipes-tab', 'plan-tab', 'items-tab', 'sizes-tab', 'stains-tab']) $(id).setAttribute('aria-selected', String(itemsActive && id === activeItemPage()));
   renderNotice();
   renderSide();
   $('items').hidden = !itemsActive;
   const wasEditing = $('items').classList.contains('is-editing');
   $('items').classList.toggle('is-editing', isItemMarkdownEdit());
   $('items').classList.toggle('is-planning', itemEdit?.kind === 'plan');
+  $('items').classList.toggle('is-recipes', recipesMode());
+  $('items-list').setAttribute('aria-label', recipesMode() ? '요리 레시피' : '持ち物一覧');
   if (!itemsActive) return;
   if (!itemsState.loaded && !itemsState.loading && !itemsState.error) {
     loadItems();
@@ -367,7 +397,7 @@ function renderItems() {
   if (itemsState.loading && !itemsState.listed) renderItemsSkeleton();
   else if (itemsState.error) renderItemsMessage(`読み込めませんでした: ${itemsState.error}`);
   else if (planMode()) renderPlan();
-  else if (!itemsState.items.length && !itemsState.sizes.length && !itemsState.stains.length && !itemEdit) renderItemsMessage('まだデータがありません。「＋ 追加」で登録するか、メニューの「取り込み」で items.json・sizes.json・stains.json を選んでください。');
+  else if (!recipesMode() && !itemsState.items.length && !itemsState.sizes.length && !itemsState.stains.length && !itemEdit) renderItemsMessage('まだデータがありません。「＋ 追加」で登録するか、メニューの「取り込み」で items.json・sizes.json・stains.json を選んでください。');
   else if (sizesMode()) renderSizes();
   else renderItemList();
   // 編集の間は一覧を隠しているので、戻ったら見ていた物の位置に合わせる
@@ -444,7 +474,16 @@ function renderItemsMessage(message) {
 }
 
 // 一覧に出すまとまり。よごれは場所ごと
-const listGroups = () => (stainsMode() ? stainGroups() : [{ title: '', rows: visibleItems() }]);
+function listGroups() {
+  if (stainsMode()) return stainGroups();
+  return [{ title: '', rows: recipesMode() ? itemsState.recipes : visibleItems() }];
+}
+
+function emptyListMessage() {
+  if (recipesMode()) return '아직 레시피가 없습니다.';
+  if (stainsMode()) return 'まだよごれのデータがありません。「＋ 追加」で登録するか、メニューの「取り込み」で stains.json を選んでください。';
+  return '該当する物がありません。';
+}
 
 const tipCount = (item) => (item.body?.match(/^#{1,6}\s+💡/gmu) || []).length;
 
@@ -457,7 +496,7 @@ function itemTile(item) {
   tile.append(stain ? stainImage(item, 'item-thumb stain-thumb') : photoImage(item, itemName(item), 'item-thumb'));
   const text = el('span', 'item-tile-text');
   text.append(el('span', 'item-tile-name', itemName(item)));
-  if (!stain) text.append(el('span', 'item-tile-brand', [item.brand, tipCount(item) ? `💡${tipCount(item)}` : ''].filter(Boolean).join(' · ')));
+  if (!stain && !isRecipeId(item.id)) text.append(el('span', 'item-tile-brand', [item.brand, tipCount(item) ? `💡${tipCount(item)}` : ''].filter(Boolean).join(' · ')));
   tile.append(text);
   return tile;
 }
@@ -467,7 +506,7 @@ function renderItemList() {
   const rows = groups.flatMap((group) => group.rows);
   const list = $('items-list');
   list.replaceChildren();
-  if (!rows.length) list.append(el('p', 'items-message', stainsMode() ? 'まだよごれのデータがありません。「＋ 追加」で登録するか、メニューの「取り込み」で stains.json を選んでください。' : '該当する物がありません。'));
+  if (!rows.length) list.append(el('p', 'items-message', emptyListMessage()));
   if (!rows.some((row) => row.id === itemsState.selectedId)) itemsState.selectedId = rows[0]?.id ?? null;
 
   for (const group of groups) {
@@ -507,12 +546,15 @@ function infoBox(title) {
   return box;
 }
 
+// 狭い画面で一覧に戻る
+const backButton = () => actionButton('← 一覧', () => {
+  itemsState.showDetail = false;
+  $('items-body').classList.remove('show-detail');
+}, 'item-back');
+
 function detailActions(onEdit, onDelete) {
   const actions = el('div', 'item-actions');
-  actions.append(actionButton('← 一覧', () => {
-    itemsState.showDetail = false;
-    $('items-body').classList.remove('show-detail');
-  }, 'item-back'));
+  actions.append(backButton());
   const buttons = [actionButton('編集', onEdit), actionButton('削除', onDelete, 'danger-text')];
   for (const button of buttons) button.disabled = !itemsState.loaded || itemsState.loading;
   actions.append(...buttons);
@@ -536,6 +578,10 @@ function renderItemDetail() {
     return;
   }
   detail.replaceChildren();
+  if (isRecipeId(itemsState.selectedId)) {
+    renderRecipeDetail(detail);
+    return;
+  }
   if (isStainId(itemsState.selectedId)) {
     renderStainDetail(detail);
     return;
@@ -1109,14 +1155,12 @@ function replaceBox(item) {
 // ほかのタブからも「家」へ移り、データがそろってから show() で見せる
 async function openHome(show) {
   if (!(await canLeave())) return;
-  karaokeActive = false;
-  itemsActive = true;
-  store(LAST_KEY, 'items');
+  openItemsPanel(false);
   const loading = !itemsState.loaded && !itemsState.loading ? loadItems() : null;
   render();
   scrollActiveTab();
   await loading;
-  if (itemsActive) show();
+  if (itemsActive && !recipesMode()) show();
 }
 
 const openItem = (id) => openHome(() => {
@@ -1460,15 +1504,16 @@ async function importItemFiles(files) {
     if (!Array.isArray(rows) || !rows.length) continue;
     if (rows.every((row) => row?.brand && row.kind)) sizeRows = rows;
     else if (rows.every((row) => isPhotoId(row?.id) && isPhotoData(row.data))) photoRows = [...(photoRows || []), ...rows];
-    else if (rows.every((row) => row?.id && 'category' in row)) itemRows = [...(itemRows || []), ...rows.map((row) => (isMetaId(row.id) || isStainId(row.id) ? row : withBody(row)))]; // items.json と stains.json を一緒に選べる
+    else if (rows.every((row) => row?.id && 'category' in row)) itemRows = [...(itemRows || []), ...rows.map((row) => (isMetaId(row.id) || isStainId(row.id) || isRecipeId(row.id) ? row : withBody(row)))]; // items.json と stains.json を一緒に選べる
   }
   if (!itemRows && !sizeRows && !photoRows) throw new Error('items.json・stains.json・sizes.json・photos.json の形式ではありません');
   const replacing = photoRows?.some((row) => row.url);
 
   const stainCount = itemRows?.filter((row) => isStainId(row.id)).length;
-  const count = itemRows?.filter((row) => !isMetaId(row.id)).length - stainCount;
+  const recipeCount = itemRows?.filter((row) => isRecipeId(row.id)).length;
+  const count = itemRows?.filter((row) => !isMetaId(row.id)).length - stainCount - recipeCount;
   const hasPlan = itemRows?.some((row) => row.id === PLAN_ID);
-  const parts = [itemRows && (count || !(stainCount || hasPlan)) && `物 ${count}件`, stainCount && `よごれ ${stainCount}件`, hasPlan && '間取り', sizeRows && `サイズ ${sizeRows.length}行`, photoRows && `写真 ${photoRows.length}枚`].filter(Boolean);
+  const parts = [itemRows && (count || !(stainCount || recipeCount || hasPlan)) && `物 ${count}件`, stainCount && `よごれ ${stainCount}件`, recipeCount && `レシピ ${recipeCount}件`, hasPlan && '間取り', sizeRows && `サイズ ${sizeRows.length}行`, photoRows && `写真 ${photoRows.length}枚`].filter(Boolean);
   const warnings = [
     itemRows && '・同じデータは、画面で編集した内容もファイルの内容で上書きされます。',
     photoRows && '・同じ写真は、ファイルの写真で上書きされます。',
@@ -1512,9 +1557,9 @@ async function exportItems() {
   const date = new Date().toLocaleDateString('sv-SE');
   const meta = itemsState.catOrder.length ? [{ id: META_ID, category: '', order: itemsState.catOrder }] : [];
   if (itemsState.rooms.length) meta.push({ id: PLAN_ID, category: '', rooms: itemsState.rooms });
-  downloadJson(`items-${date}.json`, [...itemsState.items, ...itemsState.stains.map((stain) => ({ ...stain, category: '' })), ...meta]);
+  downloadJson(`items-${date}.json`, [...itemsState.items, ...[...itemsState.stains, ...itemsState.recipes].map((row) => ({ ...row, category: '' })), ...meta]);
   if (itemsState.sizes.length) downloadJson(`sizes-${date}.json`, itemsState.sizes.map(({ brand, kind, size, note }) => ({ brand, kind, size, note })));
-  const ids = [...new Set([...itemsState.items, ...itemsState.stains].flatMap(photoIds))];
+  const ids = [...new Set([...itemsState.items, ...itemsState.stains, ...itemsState.recipes].flatMap(photoIds))];
   if (!ids.length) return;
   try {
     const photos = (await Promise.all(ids.map(async (id) => ({ id, data: await loadPhoto(id) })))).filter((photo) => photo.data);

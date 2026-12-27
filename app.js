@@ -15,7 +15,8 @@ let nextKey = 1;
 let tabs = [];
 let activeKey = null;
 let karaokeActive = false;
-let itemsActive = false; // 「家」メニュー（items.js）
+let itemsActive = false; // 「家」メニュー（items.js）と「요리 레시피」（recipes.js）
+let funPage = 'karaoke'; // 「エンタメ」で最後に見ていたタブ
 let karaoke = newDoc();
 
 // 改行は標準（CommonMark）に合わせる。Enter 1回だけでは改行しない
@@ -123,7 +124,7 @@ function purgeNoteData() {
   try {
     Object.keys(localStorage).filter((key) => key.startsWith(OLD_DRAFT_PREFIX)).forEach((key) => localStorage.removeItem(key));
   } catch {}
-  if (!['karaoke', 'items'].includes(load(LAST_KEY))) store(LAST_KEY, null);
+  if (!['karaoke', 'recipes', 'items'].includes(load(LAST_KEY))) store(LAST_KEY, null);
 }
 
 /* フィードバック */
@@ -225,7 +226,10 @@ function renderStatus() {
 
 /* 画面 */
 // 上のメニュー（エンタメ・家・メモ）は、今の画面から決まる
-const activeMenu = () => (itemsActive ? 'home' : karaokeActive ? 'fun' : 'memo');
+const activeMenu = () => {
+  if (itemsActive) return window.recipesMode?.() ? 'fun' : 'home';
+  return karaokeActive ? 'fun' : 'memo';
+};
 
 function renderMenus() {
   const menu = activeMenu();
@@ -233,7 +237,7 @@ function renderMenus() {
     if (name === menu) $(`menu-${name}`).setAttribute('aria-current', 'page');
     else $(`menu-${name}`).removeAttribute('aria-current');
   }
-  $('karaoke-tab').hidden = menu !== 'fun';
+  for (const id of ['karaoke-tab', 'recipes-tab']) $(id).hidden = menu !== 'fun';
   for (const id of ['plan-tab', 'items-tab', 'sizes-tab', 'stains-tab']) $(id).hidden = menu !== 'home';
   $('add-tab').hidden = menu !== 'memo';
 }
@@ -601,6 +605,7 @@ function selectTab(key) {
 }
 
 function selectKaraoke() {
+  funPage = 'karaoke';
   karaokeActive = true;
   itemsActive = false;
   store(LAST_KEY, 'karaoke');
@@ -683,7 +688,9 @@ async function loadNotes() {
 
   const last = load(LAST_KEY);
   karaokeActive = last === 'karaoke';
-  itemsActive = last === 'items';
+  itemsActive = ['items', 'recipes'].includes(last);
+  window.showRecipes?.(last === 'recipes');
+  funPage = last === 'recipes' ? 'recipes' : 'karaoke';
   // 最後に保存したメモを開く。同じ時刻なら新しく作った方
   activeKey = tabs.reduce((latest, tab) => (latest && latest.savedAt > tab.savedAt ? latest : tab), null)?.key ?? null;
   render();
@@ -1490,7 +1497,7 @@ function searchGroups(words) {
   const groups = {
     memo: [searchDocs('📝 メモ', [...tabs].reverse().map((tab) => ({ doc: tab, name: tabTitle(tab.content) })), words)],
     home: words.length ? window.searchHome?.(words) || [] : [],
-    fun: [searchDocs('🎮 エンタメ', [{ doc: karaoke, name: '🎤 노래방' }], words)],
+    fun: [searchDocs('🎮 エンタメ', [{ doc: karaoke, name: '🎤 노래방' }], words), ...(words.length ? window.searchRecipes?.(words) || [] : [])],
   };
   const menu = activeMenu();
   return [menu, ...Object.keys(groups).filter((name) => name !== menu)].flatMap((name) => groups[name]);
@@ -1696,7 +1703,15 @@ $('logout').addEventListener('click', async () => {
 /* エディタ */
 $('add-tab').addEventListener('click', async () => { if (await canLeave()) addTab(); });
 $('empty-add').addEventListener('click', addTab);
-for (const id of ['karaoke-tab', 'menu-fun']) $(id).addEventListener('click', async () => { if (activeDoc() !== karaoke && await canLeave()) selectKaraoke(); });
+async function openKaraoke() {
+  if (activeDoc() !== karaoke && await canLeave()) selectKaraoke();
+}
+$('karaoke-tab').addEventListener('click', openKaraoke);
+$('menu-fun').addEventListener('click', () => {
+  if (activeMenu() === 'fun') return;
+  if (funPage === 'recipes') window.selectRecipes?.();
+  else openKaraoke();
+});
 $('menu-memo').addEventListener('click', async () => { if (activeMenu() !== 'memo' && await canLeave()) selectTab(activeKey); });
 $('edit').addEventListener('click', startEdit);
 $('karaoke-edit').addEventListener('click', startEdit);
