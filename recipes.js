@@ -4,7 +4,8 @@
  *   about は身近な物での目安（'밥숟가락 {3}번'）。{ } の数字は人数に合わせて変わる
  *   more は1人分増えるごとに足す割合（省くと 1 = 単純なかけ算）。水・油・調味料は 0.8 など
  *   taste は、増やしたとき味を見ながら足す調味料
- * - steps = [{ text, heat, fry, minutes }]。text の {150} は人数に合わせて変わる。{150|0.8} は more が 0.8
+ * - steps = [{ text, heat, fry, minutes, layers }]。text の {150} は人数に合わせて変わる。{150|0.8} は more が 0.8
+ *   layers は鍋に重ねる順（上から）の絵: [{ name, note, kind: 'vegetable' | 'meat', size }]。size は厚みの割合
  * - batch は一度に作れる人数。超えたら分けて作るように知らせる
  * - 人数の計算は画面の上だけ。保存しない */
 
@@ -145,6 +146,21 @@ function scaledText(text, servings, className, more = 1) {
   return node;
 }
 
+// 鍋に何をどの順に重ねるかの絵
+function potPicture(layers) {
+  const pot = el('div', 'pot');
+  const body = el('div', 'pot-body');
+  for (const layer of layers) {
+    const row = el('div', `pot-layer${['vegetable', 'meat'].includes(layer.kind) ? ` is-${layer.kind}` : ''}`);
+    row.style.flexGrow = String(Math.min(4, Math.max(1, Number(layer.size) || 1)));
+    row.append(el('strong', null, layer.name));
+    if (layer.note) row.append(el('span', null, layer.note));
+    body.append(row);
+  }
+  pot.append(el('div', 'pot-lid', '뚜껑'), body);
+  return pot;
+}
+
 function ihButton(step) {
   const heat = IH_HEATS[step.heat - 1];
   if (!heat && !IH_FRIES.includes(step.fry)) return null;
@@ -223,6 +239,8 @@ function renderRecipeDetail(detail) {
       if (button) marks.append(button);
       if (step.minutes) marks.append(el('span', 'recipe-time', `⏱ ${step.minutes}분`));
       if (marks.childElementCount) line.append(marks);
+      const layers = recipeList(step.layers);
+      if (layers.length) line.append(potPicture(layers));
       list.append(line);
     }
     box.append(list);
