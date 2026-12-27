@@ -745,7 +745,9 @@ function markdownField(value) {
   node.append(wrap, divider, preview);
   const guide = actionButton('', () => {}, 'guide');
   const toggle = actionButton('', () => {}, 'preview-toggle');
-  const editor = markdownEditor({ editor: node, source, lines, preview, divider, guide, toggle, drawPreview: drawBody });
+  const diffToggle = actionButton('差分', () => {}, 'diff-toggle');
+  diffToggle.title = '最後に保存した内容との違いを表示';
+  const editor = markdownEditor({ editor: node, source, lines, preview, divider, guide, toggle, diffToggle, drawPreview: drawBody, savedText: () => value });
   enableHangul(source);
 
   const added = new Map(); // id -> data URL
@@ -783,6 +785,7 @@ function markdownField(value) {
     nodes: [node, guide],
     source,
     toggle,
+    diffToggle,
     editor,
     busy: () => working > 0,
     added: () => [...added].filter(([id]) => source.value.includes(id)).map(([id, data]) => ({ id, data })),
@@ -948,7 +951,7 @@ function openDetailForm({ id, form, photo, values, save, isNew, title, focus, bo
     const hangul = el('button', 'hangul-toggle');
     hangul.type = 'button';
     wireHangulButton(hangul);
-    bar.append(status, body.toggle, hangul);
+    bar.append(status, body.toggle, body.diffToggle, hangul);
   } else bar.append(el('h2', null, title), status);
   bar.append(cancel, submit);
   form.prepend(bar);

@@ -428,6 +428,7 @@ function renderNote() {
   $('viewer').hidden = editing;
   $('guide').hidden = !editing;
   $('preview-toggle').hidden = !editing;
+  $('diff-toggle').hidden = !editing;
 
   if (editing) {
     if ($('source').value !== tab.content) $('source').value = tab.content;
@@ -609,6 +610,7 @@ function selectKaraoke() {
 }
 
 function addTab() {
+  noteEditor.setPreview(false);
   const empty = tabs.find((tab) => !tab.content.trim());
   if (empty) {
     empty.mode = 'edit';
@@ -753,6 +755,7 @@ async function saveDoc(doc, { finish = false } = {}) {
   } else {
     renderTabs();
     renderStatus();
+    if (doc === activeTab() && activeDoc() === doc && doc.mode === 'edit') noteEditor.refresh(); // 差分で比べる内容が変わった
   }
 }
 
@@ -946,7 +949,8 @@ function markdownKeys(event) {
  * 入力欄・行番号・プレビュー・分割線・入力ガイドをつなぐ。判定は guide.js
  * - 行番号は、入力欄の後ろに同じ文字を透明で重ね、折り返しても位置をそろえる
  * - 狭い画面では入力欄とプレビューを切り替えて、1つずつ表示する
- * - プレビューは、入力欄で書いている所・見ている所についていく。プレビューを動かしても入力欄は動かない */
+ * - プレビューは、入力欄で書いている所・見ている所についていく。プレビューを動かしても入力欄は動かない
+ * - 「差分」を押すと、プレビューの欄に savedText() からの変更を出す。比べ方は diff.js */
 const GUIDE_DELAY = 200;
 const CARET_ROOM = 40; // カーソルの行がプレビューの下端で切れないように空ける高さ
 const markdownEditors = new WeakMap(); // 入力欄 -> 編集欄
@@ -983,7 +987,41 @@ function interpolate(points, value, from) {
   return a[to] + ((b[to] - a[to]) * (value - a[from])) / (b[from] - a[from]);
 }
 
-function markdownEditor({ editor, source, lines, preview, divider, guide, toggle, drawPreview }) {
+// 差分を描き、今の本文にある行の [行, 要素] を返す。本文は HTML として扱わない
+function drawDiff(node, before, after) {
+  const rows = LineDiff.compare(before, after);
+  const span = (className, text) => {
+    const part = document.createElement('span');
+    part.className = className;
+    part.textContent = text;
+    return part;
+  };
+  const count = (type) => rows.filter((row) => row.type === type).length;
+  const [added, removed] = [count('add'), count('del')];
+  const summary = document.createElement('p');
+  summary.className = 'diff-summary';
+  summary.textContent = added || removed ? `+${added} −${removed}` : '変更はありません';
+
+  const places = [];
+  const nodes = rows.map(({ type, oldLine, newLine, text, mark }) => {
+    const row = document.createElement('div');
+    row.className = `diff-row is-${type}`;
+    const body = span('diff-text', mark ? '' : text);
+    if (mark) body.append(text.slice(0, mark[0]), span('diff-mark', text.slice(...mark)), text.slice(mark[1]));
+    row.append(
+      span('diff-line', oldLine === null ? '' : oldLine + 1),
+      span('diff-line', newLine === null ? '' : newLine + 1),
+      span('diff-sign', { add: '+', del: '−', same: '' }[type]),
+      body,
+    );
+    if (newLine !== null) places.push([newLine, row]);
+    return row;
+  });
+  node.replaceChildren(summary, ...nodes);
+  return places;
+}
+
+function markdownEditor({ editor, source, lines, preview, divider, guide, toggle, diffToggle, drawPreview, savedText }) {
   let shownLines = [];
   let guideTimer = null;
   let composing = false;
@@ -991,6 +1029,8 @@ function markdownEditor({ editor, source, lines, preview, divider, guide, toggle
   let blocks = null;
   let blocksText = null;
   let following = null; // 次の描画で合わせるもの
+  let comparing = false; // プレビューの欄に差分を出しているか
+  let diffPlaces = [];
 
   const syncLines = () => {
     lines.style.width = `${source.clientWidth}px`; // スクロールバーの分を除く
@@ -1074,12 +1114,19 @@ function markdownEditor({ editor, source, lines, preview, divider, guide, toggle
 
   // 写真が後から届いて高さが変わるので、位置は毎回読む
   const previewPoints = () => {
+    const top = preview.getBoundingClientRect().top - preview.scrollTop;
+    if (comparing) {
+      const middle = diffPlaces.flatMap(([line, node]) => {
+        const box = node.getBoundingClientRect();
+        return [[line, box.top - top], [line + 1, box.bottom - top]];
+      });
+      return [[-1, 0], ...middle, [shownLines.length + 1, preview.scrollHeight]];
+    }
     if (blocksText !== source.value) {
       blocksText = source.value;
       blocks = markdownBlocks(blocksText);
     }
     const nodes = [...preview.children];
-    const top = preview.getBoundingClientRect().top - preview.scrollTop;
     // HTML を書いたときなど、原文と1対1にならなければ全体の比率で合わせる
     const middle = blocks?.length === nodes.length ? blocks.flatMap(({ start, end }, index) => {
       const box = nodes[index].getBoundingClientRect();
@@ -1133,7 +1180,21 @@ function markdownEditor({ editor, source, lines, preview, divider, guide, toggle
     following = { viewed: viewed || Boolean(following?.viewed), caret: caret || Boolean(following?.caret) };
   };
 
+  const draw = () => {
+    if (comparing) diffPlaces = drawDiff(preview, savedText(), source.value);
+    else drawPreview(preview, source.value);
+  };
+
+  const setComparing = (on) => {
+    comparing = on;
+    diffPlaces = [];
+    preview.classList.toggle('is-diff', on);
+    diffToggle.setAttribute('aria-pressed', String(on));
+  };
+
+  // 入力欄に戻すと、差分も終わる
   const setPreview = (show) => {
+    if (!show) setComparing(false);
     editor.classList.toggle('show-preview', show);
     toggle.textContent = show ? '書く' : 'プレビュー';
     toggle.setAttribute('aria-pressed', String(show));
@@ -1146,7 +1207,7 @@ function markdownEditor({ editor, source, lines, preview, divider, guide, toggle
 
   source.addEventListener('keydown', markdownKeys);
   source.addEventListener('input', () => {
-    drawPreview(preview, source.value);
+    draw();
     renderLines();
     scheduleGuide();
     followPreview({ caret: true });
@@ -1174,8 +1235,18 @@ function markdownEditor({ editor, source, lines, preview, divider, guide, toggle
       showPlaces(...places);
       return;
     }
+    draw();
     syncLines();
     source.focus();
+  });
+  diffToggle.addEventListener('mousedown', (event) => event.preventDefault()); // 押しても入力欄のカーソルを残す
+  diffToggle.addEventListener('click', () => {
+    // 狭い画面では入力欄が隠れるので、先に位置を読む
+    const places = source.clientHeight ? [viewedPlace(), caretPlace()] : [];
+    setComparing(!comparing);
+    setPreview(true);
+    draw();
+    showPlaces(...places);
   });
 
   divider.addEventListener('pointerdown', (event) => {
@@ -1203,7 +1274,7 @@ function markdownEditor({ editor, source, lines, preview, divider, guide, toggle
     },
     // 入力欄の内容を、プレビュー・行番号・ガイドに反映する
     refresh() {
-      drawPreview(preview, source.value);
+      draw();
       renderLines();
       updateGuide();
       followPreview({ viewed: true });
@@ -1214,6 +1285,7 @@ function markdownEditor({ editor, source, lines, preview, divider, guide, toggle
       guideIssue = null;
       blocks = null;
       blocksText = null;
+      setComparing(false);
       source.value = '';
       preview.replaceChildren();
       guide.textContent = '';
@@ -1235,6 +1307,8 @@ const noteEditor = markdownEditor({
   divider: $('divider'),
   guide: $('guide'),
   toggle: $('preview-toggle'),
+  diffToggle: $('diff-toggle'),
+  savedText: () => activeTab()?.saved ?? '',
   drawPreview: (node, text) => {
     node.innerHTML = renderMarkdown(text);
     addCopyButtons(node);
