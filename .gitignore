@@ -1,0 +1,7 @@
+# 공개하지 않는 로컬 파일
+/design/
+/work/
+/.claude/
+/.mcp.json
+/AGENTS.md
+/CLAUDE.md
