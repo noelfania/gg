@@ -255,7 +255,6 @@ function renderRecipeDetail(detail) {
     box.append(list);
     detail.append(box);
   }
-  if (recipe.source) detail.append(el('p', 'item-source', `출처: ${recipe.source}`));
 }
 
 /* IH の表 */

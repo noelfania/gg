@@ -770,6 +770,9 @@ dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); 
 .stain-cause { margin: 0 0 14px; font-size: calc(14px * var(--text-scale)); font-weight: 600; white-space: pre-line; }
 .items-detail > .item-box { margin-bottom: 12px; }
 .stain-steps, .stain-avoid ul { display: grid; gap: 8px; margin: 0; padding-left: 22px; font-size: calc(14px * var(--text-scale)); line-height: 1.65; overflow-wrap: anywhere; }
+.stain-settings { width: 100%; margin: 0 0 14px; border-collapse: collapse; font-size: calc(14px * var(--text-scale)); line-height: 1.6; }
+.stain-settings :is(th, td) { padding: 6px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.stain-settings th { width: 7.5em; background: var(--surface-2); font-weight: 650; }
 .stain-steps li::marker { color: var(--accent); font-weight: 700; }
 .stain-why { margin: 0; font-size: calc(14px * var(--text-scale)); line-height: 1.75; white-space: pre-line; overflow-wrap: anywhere; }
 .stain-avoid { border-color: var(--danger); }

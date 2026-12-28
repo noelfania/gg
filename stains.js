@@ -1,7 +1,8 @@
-/* 「家」メニューの「よごれ」: 汚れの写真から、落とし方と家にある製品を引く
+/* 「家」メニューの「よごれ」: 汚れの写真から、落とし方と家にある製品を引く。衣類の種類ごとの洗い方も同じ形で持つ
  * データは items テーブルの id が stain: の行（category は空）。一覧・編集の土台は items.js */
 
-const STAIN_PLACES = ['服', '靴下・靴', '浴室', 'トイレ', 'キッチン', '洗濯機'];
+const CLOTHES_PLACE = '衣類の洗い方'; // 汚れではなく、衣類の種類ごとの洗い方
+const STAIN_PLACES = [CLOTHES_PLACE, '服', '靴下・靴', '浴室', 'トイレ', 'キッチン', '洗濯機'];
 const STAIN_OTHER = 'その他';
 
 /* 写真がない汚れの絵。base = 下地、spot = 汚れの形 */
@@ -53,7 +54,31 @@ function stainGroups() {
     .filter((group) => group.rows.length);
 }
 
-const findStains = (words) => itemsState.stains.filter((stain) => hasWords([stain.name, stain.place, stain.cause, stain.keywords, ...(stain.steps || [])].join(' '), words));
+const findStains = (words) => itemsState.stains.filter((stain) => hasWords([stain.name, stain.place, stain.cause, stain.keywords, ...(stain.steps || []), ...(stain.settings || []).flatMap(({ name, value }) => [name, value])].join(' '), words));
+
+/* 洗い方の表（コース・洗剤・すすぎなど）。編集では1行に「名前: 内容」と書く */
+const settingsToText = (settings) => (settings || []).map(({ name, value }) => (name ? `${name}: ${value}` : value)).join('\n');
+
+function settingsFromText(text) {
+  return fromLines(text).map((line) => {
+    const [, name, value] = /^([^:：]+)[:：]\s*(.+)$/.exec(line) || [null, '', line];
+    return { name: name.trim(), value };
+  });
+}
+
+function settingsTable(settings) {
+  const table = el('table', 'stain-settings');
+  const body = el('tbody');
+  for (const { name, value } of settings) {
+    const row = el('tr');
+    const head = el('th', null, name);
+    head.scope = 'row';
+    row.append(head, el('td', null, value));
+    body.append(row);
+  }
+  table.append(body);
+  return table;
+}
 
 /* 詳細 */
 function openStainProduct(item) {
@@ -78,9 +103,11 @@ function renderStainDetail(detail) {
 
   detail.append(detailHead(stain.name, stainPlace(stain), () => editStain(stain), () => deleteStain(stain)));
   if (stain.cause) detail.append(el('p', 'stain-cause', stain.cause));
+  if (stain.settings?.length) detail.append(settingsTable(stain.settings));
+  const isClothes = stainPlace(stain) === CLOTHES_PLACE;
 
   if (stain.steps?.length) {
-    const box = infoBox('落とし方');
+    const box = infoBox(isClothes ? '洗い方' : '落とし方');
     const list = el('ol', 'stain-steps');
     for (const step of stain.steps) list.append(el('li', null, step));
     box.append(list);
@@ -88,7 +115,7 @@ function renderStainDetail(detail) {
   }
 
   if (stain.why) {
-    const box = infoBox('🔬 なぜ落ちる？');
+    const box = infoBox(isClothes ? '🔬 なぜこう洗う？' : '🔬 なぜ落ちる？');
     box.append(el('p', 'stain-why', stain.why));
     detail.append(box);
   }
@@ -115,7 +142,6 @@ function renderStainDetail(detail) {
     detail.append(box);
   }
 
-  if (stain.source) detail.append(el('p', 'item-source', `出典: ${stain.source}`));
   if (hasPhoto(stain)) {
     const line = el('p', 'item-source', '写真: ');
     line.append(actionButton(stain.image_caption || '汚れの例', () => openPhoto(stain, stain.image_caption), 'photo-link'));
@@ -179,6 +205,7 @@ function editStain(stain) {
     name: textInput(base.name),
     place: optionSelect(stainPlaces().map((place) => [place, place]), stainPlace(base)),
     cause: textArea(base.cause, 2),
+    settings: textArea(settingsToText(base.settings), 6),
     steps: textArea((base.steps || []).join('\n'), 6),
     why: textArea(base.why, 4),
     avoid: textArea((base.avoid || []).join('\n'), 4),
@@ -187,7 +214,6 @@ function editStain(stain) {
     art_spot: optionSelect(artEntries(ART_SPOTS), base.art?.spot || 'splash'),
     art_color: textInput(base.art?.color || '#8a6d4b', 'color'),
     keywords: textInput(base.keywords),
-    source: textInput(base.source),
   };
   const products = productPicker(base.products || []);
   const photo = photoField(base, '写真', 'Ctrl+V・ドラッグでも入れられます。なければ下の絵を表示します');
@@ -203,17 +229,17 @@ function editStain(stain) {
   form.noValidate = true;
   photo.listen(form);
   form.append(
-    pair(formField('よごれの名前', fields.name), formField('場所', fields.place)),
-    formField('正体・効く洗剤', fields.cause),
-    formField('落とし方', fields.steps, '1行に1手順'),
-    formField('なぜ落ちる？', fields.why, '汚れが落ちるしくみ'),
+    pair(formField('よごれ・衣類の名前', fields.name), formField('場所', fields.place)),
+    formField('正体・効く洗剤、洗い方の要点', fields.cause),
+    formField('洗濯の設定', fields.settings, '1行に1つ。例: コース: 標準'),
+    formField('落とし方・洗い方', fields.steps, '1行に1手順'),
+    formField('なぜ？', fields.why, '汚れが落ちるしくみ、その洗い方にする理由'),
     formField('やってはいけないこと', fields.avoid, '1行に1つ'),
     picker,
     photo.node,
     formField('写真の説明', fields.image_caption),
     pair(formField('絵の下地', fields.art_base), formField('汚れの形', fields.art_spot), formField('汚れの色', fields.art_color)),
     formField('検索用のことば', fields.keywords),
-    formField('出典', fields.source),
   );
 
   const values = () => JSON.stringify([Object.values(fields).map((field) => field.value), products.ids(), photo.value()]);
@@ -224,15 +250,17 @@ function editStain(stain) {
       toast(message, { error: true });
       fields[key].focus();
     };
-    if (!text('name')) return fail('name', 'よごれの名前を入力してください');
+    if (!text('name')) return fail('name', '名前を入力してください');
     if (photo.busy()) {
       toast('写真を処理中です。少し待ってから保存してください', { error: true });
       return undefined;
     }
     const data = { ...base, category: '' };
-    for (const key of ['name', 'place', 'cause', 'why', 'image_caption', 'keywords', 'source']) data[key] = text(key);
+    for (const key of ['name', 'place', 'cause', 'why', 'image_caption', 'keywords']) data[key] = text(key);
     data.steps = fromLines(fields.steps.value);
     data.avoid = fromLines(fields.avoid.value);
+    data.settings = settingsFromText(fields.settings.value);
+    if (!data.settings.length) delete data.settings;
     data.products = [...products.ids()];
     data.art = { base: fields.art_base.value, spot: fields.art_spot.value, color: fields.art_color.value };
     photo.apply(data);

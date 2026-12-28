@@ -702,14 +702,12 @@ function itemToMarkdown(item) {
       `## 💡 ${escapeMarkdown(tip.situation || '').replace(/\\?\n/g, ' ')}`,
       (tip.how || '').trim(),
       hasPhoto(tip) && `![${escapeMarkdown((tip.image_caption || '写真') + source)}](${url})`,
-      tip.source && `出典: ${escapeMarkdown(tip.source)}`,
     ].filter(Boolean).join('\n\n'));
   }
   section('選んだオプション', pairs(item.my_size, ';'));
   section('仕様', pairs(item.spec, ' / '));
   section('特徴', list((item.features || []).map(escapeMarkdown)));
   section('メモ', escapeMarkdown(item.notes || ''));
-  if (item.info_source) parts.push(`出典: ${escapeMarkdown(item.info_source)}`);
   return parts.join('\n\n');
 }
 
