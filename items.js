@@ -22,6 +22,7 @@ const ALL_CAT = '';
 const NO_CAT = '未分類';
 const META_ID = 'meta:categories';
 const PLAN_ID = 'meta:floorplan';
+const PLAN_SIZE = { cols: 24, lines: 18 }; // 広さを決めていない間取りのマス目
 const isMetaId = (id) => String(id).startsWith('meta:'); // 並び順・間取り・バックアップの記録など、物ではない行
 const SPEC_LABELS = {
   size_name: 'サイズ', style_name: 'スタイル', color_name: '色', pattern_name: 'パターン', set_name: 'セット', flavor_name: '味',
@@ -43,6 +44,7 @@ const itemsState = {
   otherView: { selectedId: null, showDetail: false }, // 「家」とレシピのうち、見ていない方の選択
   catOrder: [],
   rooms: [], // 間取り
+  planSize: PLAN_SIZE, // 間取りの広さ
   roomId: null, // 間取りから開いた部屋。その部屋のカテゴリの物だけを出す
   cat: load(ITEMS_CAT_KEY) || ALL_CAT,
   goodsCat: ALL_CAT, // 「持ち物」で最後に見ていたカテゴリ
@@ -57,7 +59,7 @@ let loadTurn = 0; // 読んでいる間にログアウト・読み直しをし�
 function resetItems() {
   loadTurn += 1;
   itemEdit = null;
-  Object.assign(itemsState, { loaded: false, listed: false, loading: false, error: '', items: [], sizes: [], stains: [], recipes: [], recipesOpen: false, otherView: { selectedId: null, showDetail: false }, catOrder: [], rooms: [], roomId: null, goodsCat: ALL_CAT, selectedId: null, showDetail: false });
+  Object.assign(itemsState, { loaded: false, listed: false, loading: false, error: '', items: [], sizes: [], stains: [], recipes: [], recipesOpen: false, otherView: { selectedId: null, showDetail: false }, catOrder: [], rooms: [], planSize: PLAN_SIZE, roomId: null, goodsCat: ALL_CAT, selectedId: null, showDetail: false });
   clearPhotos();
   resetNotices();
   for (const id of ['items-cats', 'items-list', 'items-detail', 'items-sizes', 'items-plan']) $(id).replaceChildren();
@@ -115,6 +117,7 @@ async function loadItems() {
     const meta = (id) => metas.find((row) => row.id === id)?.data;
     itemsState.catOrder = (meta(META_ID)?.order || []).filter((name) => typeof name === 'string' && name);
     itemsState.rooms = readRooms(meta(PLAN_ID));
+    itemsState.planSize = planSize(meta(PLAN_ID));
     itemsState.stains = stains.map((row) => ({ ...row.data, id: row.id }));
     itemsState.recipes = recipes.map((row) => ({ ...row.data, id: row.id }));
     itemsState.items = list.map((row) => ({ ...row, category: row.category || NO_CAT }));
@@ -1556,7 +1559,7 @@ function downloadJson(name, rows) {
 async function exportItems() {
   const date = new Date().toLocaleDateString('sv-SE');
   const meta = itemsState.catOrder.length ? [{ id: META_ID, category: '', order: itemsState.catOrder }] : [];
-  if (itemsState.rooms.length) meta.push({ id: PLAN_ID, category: '', rooms: itemsState.rooms });
+  if (itemsState.rooms.length) meta.push({ id: PLAN_ID, category: '', ...itemsState.planSize, rooms: itemsState.rooms });
   downloadJson(`items-${date}.json`, [...itemsState.items, ...[...itemsState.stains, ...itemsState.recipes].map((row) => ({ ...row, category: '' })), ...meta]);
   if (itemsState.sizes.length) downloadJson(`sizes-${date}.json`, itemsState.sizes.map(({ brand, kind, size, note }) => ({ brand, kind, size, note })));
   const ids = [...new Set([...itemsState.items, ...itemsState.stains, ...itemsState.recipes].flatMap(photoIds))];
