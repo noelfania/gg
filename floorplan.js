@@ -427,7 +427,7 @@ function editPlan() {
     if (target) fillRange(range, null, (id) => id === target);
   };
 
-  /* 指・マウス。左は塗る、右は消す。1マスだけ押したときは、そこにある部屋を選ぶ */
+  /* 指・マウス。ドラッグで塗り、Shift を押しながらだと消す。1マスだけ押したときは、そこにある部屋を選ぶ */
   let drag = null;
   let cursor = { x: 0, y: 0 }; // 矢印キーで動かすマス
   let anchor = cursor;
@@ -438,22 +438,17 @@ function editPlan() {
       y: clampInt(Math.floor(((event.clientY - area.top) / area.height) * size.lines), 0, size.lines - 1),
     };
   };
-  // 右ドラッグを枠の外で離しても、ブラウザのメニューを出さない
-  const blockMenu = (event) => event.preventDefault();
   function stopDrag() {
     if (!drag) return;
     drag = null;
     showRange(null);
-    setTimeout(() => { if (!drag) window.removeEventListener('contextmenu', blockMenu, true); }, 100);
   }
-  canvas.addEventListener('contextmenu', blockMenu);
   canvas.addEventListener('pointerdown', (event) => {
-    if (edit.saving || drag || ![0, 2].includes(event.button)) return;
+    if (edit.saving || drag || event.button !== 0) return;
     const from = pointOf(event);
     cursor = from;
     anchor = from;
-    drag = { pointer: event.pointerId, from, to: from, erase: event.button === 2 || erasing };
-    window.addEventListener('contextmenu', blockMenu, true);
+    drag = { pointer: event.pointerId, from, to: from, erase: event.shiftKey || erasing };
     canvas.setPointerCapture(event.pointerId);
     showRange(drag, drag.erase);
   });
@@ -589,7 +584,7 @@ function editPlan() {
   }
   const hint = el('p', 'form-hint');
   hint.append(
-    el('span', 'plan-mouse', '左ドラッグで塗る・右ドラッグで消す。部屋を1回押すと選べます'),
+    el('span', 'plan-mouse', 'ドラッグで塗る・Shift＋ドラッグで消す。部屋を1回押すと選べます'),
     el('span', 'plan-touch', '「塗る」「消す」を選んでドラッグします。部屋を1回押すと選べます（「塗る」のとき）'),
   );
 

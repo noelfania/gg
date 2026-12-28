@@ -858,7 +858,7 @@ dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); 
 .plan-rest h3 { margin: 0 0 8px; color: var(--muted); font-size: 12.5px; }
 .plan-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .plan-chips [aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 650; }
-/* 右ボタンのないタッチ機器だけに、塗る・消すの切り替えを出す */
+/* Shift キーのないタッチ機器だけに、塗る・消すの切り替えを出す */
 .plan-modes, .plan-touch { display: none; }
 .plan-modes button:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
 .plan-modes button:last-child { margin-left: -1px; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
