@@ -831,37 +831,51 @@ dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); 
 .items-plan .toolbar { position: sticky; top: 0; z-index: 5; flex: none; background: var(--surface); }
 .plan-body { display: grid; gap: 14px; width: 100%; max-width: 900px; margin: 0 auto; padding: 16px var(--gutter) 32px; }
 .plan-canvas { position: relative; width: 100%; aspect-ratio: 4 / 3; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--bg); }
-.plan-canvas.is-editing { background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: calc(100% / var(--plan-cols)) calc(100% / var(--plan-lines)); }
-/* 部屋の要素は形を囲む四角。押せるのは形の中（.plan-fill）とつまみだけにして、へこんだところは下の部屋に通す */
+/* 編集中は、押したマスをキャンバス全体で受け取る。2本指の拡大・スクロールはブラウザに任せる */
+.plan-canvas.is-editing { background-image: linear-gradient(var(--line-strong) 1px, transparent 1px), linear-gradient(90deg, var(--line-strong) 1px, transparent 1px); background-size: calc(100% / var(--plan-cols)) calc(100% / var(--plan-lines)); cursor: crosshair; touch-action: pinch-zoom; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.plan-canvas.is-editing:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 部屋の要素は形を囲む四角。押せるのは形の中（.plan-fill）だけにして、へこんだところは下の部屋に通す */
 .plan-room { position: absolute; color: var(--text); pointer-events: none; }
 .plan-shape { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.plan-fill { fill: var(--surface); stroke: none; cursor: pointer; pointer-events: fill; }
+.plan-fill { fill: var(--surface); stroke: none; shape-rendering: crispEdges; cursor: pointer; pointer-events: fill; }
 .plan-edge { fill: none; stroke: var(--line-strong); stroke-width: 2px; stroke-linecap: square; vector-effect: non-scaling-stroke; }
-.plan-room[aria-pressed="true"] { z-index: 1; }
-:is(.plan-canvas:not(.is-editing) .plan-room:hover, .plan-room[aria-pressed="true"]) .plan-fill { fill: var(--accent-soft); }
-:is(.plan-canvas:not(.is-editing) .plan-room:hover, .plan-room[aria-pressed="true"], .plan-room:focus-visible) .plan-edge { stroke: var(--accent); }
+.plan-room.is-selected { z-index: 1; }
+:is(.plan-canvas:not(.is-editing) .plan-room:hover, .plan-room.is-selected) .plan-fill { fill: var(--accent-soft); }
+:is(.plan-canvas:not(.is-editing) .plan-room:hover, .plan-room.is-selected, .plan-room:focus-visible) .plan-edge { stroke: var(--accent); }
 .plan-canvas:not(.is-editing) .plan-room:is(:hover, :focus-visible) { z-index: 1; }
 .plan-room:focus-visible { outline: none; }
 .plan-room:focus-visible .plan-edge { stroke-width: 4px; }
-.plan-canvas.is-editing .plan-room { touch-action: none; user-select: none; -webkit-user-select: none; opacity: .92; }
-.plan-canvas.is-editing .plan-fill { cursor: move; }
+.plan-canvas.is-editing .plan-fill { fill-opacity: .65; pointer-events: none; }
+/* ドラッグ・矢印キーで選んでいる範囲 */
+.plan-range { position: absolute; z-index: 2; display: grid; place-items: center; border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 25%, transparent); pointer-events: none; }
+.plan-range[hidden] { display: none; }
+.plan-range.is-erase { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 25%, transparent); }
+.plan-range span { padding: 0 5px; border-radius: 4px; background: var(--surface); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .plan-label { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px; overflow: hidden; }
 .plan-name { max-width: 100%; overflow: hidden; font-size: 14px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .plan-count { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 12px; white-space: nowrap; }
-.plan-handle, .plan-grip { position: absolute; width: 24px; height: 24px; pointer-events: auto; touch-action: none; }
-.plan-handle { background: linear-gradient(135deg, transparent 55%, var(--accent) 55%); cursor: nwse-resize; transform: translate(-100%, -100%); }
-.plan-grip { display: grid; place-items: center; color: var(--accent); font-size: 15px; line-height: 1; cursor: move; }
 .plan-empty { margin: 0; padding: 24px; color: var(--muted); }
 .plan-rest h3 { margin: 0 0 8px; color: var(--muted); font-size: 12.5px; }
 .plan-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.plan-chips [aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+/* 右ボタンのないタッチ機器だけに、塗る・消すの切り替えを出す */
+.plan-modes, .plan-touch { display: none; }
+.plan-modes button:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.plan-modes button:last-child { margin-left: -1px; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.plan-modes [aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.plan-modes .is-erase[aria-pressed="true"] { border-color: var(--danger); background: var(--danger); }
+@media (any-pointer: coarse) {
+  .plan-modes { display: flex; }
+  .plan-touch { display: inline; }
+  .plan-mouse { display: none; }
+}
 .plan-edit { display: flex; flex-direction: column; }
 .plan-edit .form-hint { margin: 0; }
 .plan-side { display: grid; gap: 14px; justify-items: start; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); }
 .plan-side > .form-field { width: min(320px, 100%); }
 .plan-side .form-field input { width: 100%; height: 36px; }
-.plan-boxes, .plan-size { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-.plan-boxes .form-hint { width: 100%; }
-.plan-box, .plan-size-edge { display: inline-flex; align-items: center; gap: 4px; font-size: 13.5px; }
+.plan-size { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.plan-size-edge { display: inline-flex; align-items: center; gap: 4px; font-size: 13.5px; }
 .plan-size-text { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .plan-size-edge button { width: 34px; padding: 0; }
 .plan-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 12px; width: 100%; margin: 0; padding: 0; border: 0; }
