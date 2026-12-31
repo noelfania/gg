@@ -377,25 +377,21 @@ function numberLines(node, text) {
   blocks.forEach(({ start, token }, index) => markBlock(node.children[index], token, start));
 }
 
-/* 目次。見出しの階層を、広い画面では閲覧欄の左に、狭い画面ではツールバーの「目次」に出す */
+/* 目次。見出しの階層を、広い画面では閲覧欄の左に、狭い画面ではツールバーの「目次」に出す。編集中の目次は renderOutline() */
+// headings は [{ level, text, go }]。go は押したときの移動
 function headingTree(headings) {
   const root = document.createElement('ul');
   const parents = [{ level: 0, list: root }];
-  headings.forEach((heading) => {
-    const level = Number(heading.nodeName[1]);
+  headings.forEach(({ level, text, go }) => {
     while (parents[parents.length - 1].level >= level) parents.pop();
     const parent = parents[parents.length - 1];
     parent.list ??= parent.item.appendChild(document.createElement('ul'));
     const item = document.createElement('li');
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = heading.textContent;
-    button.title = heading.textContent;
-    button.addEventListener('click', () => {
-      closeMenus();
-      const viewer = $('viewer');
-      viewer.scrollTop += heading.getBoundingClientRect().top - viewer.getBoundingClientRect().top - 12;
-    });
+    button.textContent = text;
+    button.title = text;
+    button.addEventListener('click', go);
     item.append(button);
     parent.list.append(item);
     parents.push({ level, item, list: null });
@@ -403,8 +399,19 @@ function headingTree(headings) {
   return root;
 }
 
+const HEADING_GAP = 12; // 目次で移動したとき、見出しの上に空ける高さ
+
 function renderToc() {
-  const headings = [...$('viewer').querySelectorAll('h1, h2, h3, h4, h5, h6')].filter((heading) => heading.textContent.trim());
+  const viewer = $('viewer');
+  const nodes = [...viewer.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter((node) => node.textContent.trim());
+  const headings = nodes.map((node) => ({
+    level: Number(node.nodeName[1]),
+    text: node.textContent,
+    go: () => {
+      closeMenus();
+      viewer.scrollTop += node.getBoundingClientRect().top - viewer.getBoundingClientRect().top - HEADING_GAP;
+    },
+  }));
   for (const id of ['toc', 'toc-menu']) $(id).hidden = !headings.length;
   for (const id of ['toc-tree', 'toc-menu-tree']) $(id).replaceChildren(headingTree(headings));
 }
@@ -988,6 +995,13 @@ const GUIDE_DELAY = 200;
 const CARET_ROOM = 40; // カーソルの行がプレビューの下端で切れないように空ける高さ
 const markdownEditors = new WeakMap(); // 入力欄 -> 編集欄
 
+// 見出しの原文から、記号を除いた文字を取り出す
+function headingText(raw) {
+  const box = document.createElement('template');
+  box.innerHTML = DOMPurify.sanitize(marked.parseInline(raw));
+  return box.content.textContent.trim();
+}
+
 // 画面に出る段落・リスト・コードなどが、原文の何行目から何行目までか（end は次の行、token は marked の解析結果）。分からなければ null
 function markdownBlocks(text) {
   // marked は行頭のタブを空白にしてから分けるので、同じ形にして探す
@@ -1064,6 +1078,7 @@ function markdownEditor({ editor, source, lines, preview, divider, guide, toggle
   let following = null; // 次の描画で合わせるもの
   let comparing = false; // プレビューの欄に差分を出しているか
   let diffPlaces = [];
+  let headingLines = []; // 目次の見出しが、それぞれ何行目か
 
   const syncLines = () => {
     lines.style.width = `${source.clientWidth}px`; // スクロールバーの分を除く
@@ -1122,6 +1137,31 @@ function markdownEditor({ editor, source, lines, preview, divider, guide, toggle
     showLine(line);
   };
 
+  // 今の本文の markdownBlocks()。本文が変わったときだけ解析する
+  const currentBlocks = () => {
+    if (blocksText !== source.value) {
+      blocksText = source.value;
+      blocks = markdownBlocks(blocksText);
+    }
+    return blocks;
+  };
+
+  const updateOutline = () => {
+    const headings = (currentBlocks() || [])
+      .filter(({ token }) => token.type === 'heading')
+      .map(({ start, token }) => ({ line: start, level: token.depth, text: headingText(token.text) }))
+      .filter(({ text }) => text);
+    headingLines = headings.map(({ line }) => line);
+    renderOutline(source, headings.map(({ level, text }, index) => ({
+      level,
+      text,
+      go: () => {
+        goToLine(headingLines[index]);
+        source.scrollTop = lines.children[headingLines[index]].offsetTop - HEADING_GAP;
+      },
+    })));
+  };
+
   const updateGuide = () => {
     clearTimeout(guideTimer);
     if (composing || guide.hidden) return;
@@ -1161,10 +1201,7 @@ function markdownEditor({ editor, source, lines, preview, divider, guide, toggle
       });
       return [[-1, 0], ...middle, [shownLines.length + 1, preview.scrollHeight]];
     }
-    if (blocksText !== source.value) {
-      blocksText = source.value;
-      blocks = markdownBlocks(blocksText);
-    }
+    currentBlocks();
     const nodes = [...preview.children];
     // HTML を書いたときなど、原文と1対1にならなければ全体の比率で合わせる
     const middle = blocks?.length === nodes.length ? blocks.flatMap(({ start, end }, index) => {
@@ -1248,6 +1285,7 @@ function markdownEditor({ editor, source, lines, preview, divider, guide, toggle
   source.addEventListener('input', () => {
     draw();
     renderLines();
+    updateOutline();
     scheduleGuide();
     followPreview({ caret: true });
   });
@@ -1312,10 +1350,11 @@ function markdownEditor({ editor, source, lines, preview, divider, guide, toggle
       scheduleGuide();
       followPreview({ caret: true });
     },
-    // 入力欄の内容を、プレビュー・行番号・ガイドに反映する
+    // 入力欄の内容を、プレビュー・行番号・目次・ガイドに反映する
     refresh() {
       draw();
       renderLines();
+      updateOutline();
       updateGuide();
       followPreview({ viewed: true });
     },
@@ -1355,15 +1394,29 @@ const noteEditor = markdownEditor({
   },
 });
 
-/* 記法一覧。広い画面でマークダウンを編集している間は、右の欄に出したままにする */
+/* 編集中の左の欄。広い画面でマークダウンを編集している間、上に目次、下に記法を出したままにする */
 const wideScreen = window.matchMedia('(min-width: 1200px)');
 let sideOn = load(SIDE_KEY) !== '0';
 
 const editingMarkdown = () => (itemsActive ? Boolean(window.isItemMarkdownEdit?.()) : !karaokeActive && activeTab()?.mode === 'edit');
 const canShowSide = () => wideScreen.matches && editingMarkdown();
 
+let outline = { source: null, key: '[]' }; // 目次に出している入力欄と、その見出し
+
 function renderSide() {
-  $('md-side').hidden = !(sideOn && canShowSide());
+  const show = canShowSide();
+  $('md-side').hidden = !(show && sideOn);
+  $('edit-toc').hidden = !(show && outline.key !== '[]');
+  $('edit-side').hidden = $('md-side').hidden && $('edit-toc').hidden;
+}
+
+// 編集中の目次。見出しが変わったときだけ作り直し、目次のスクロールを保つ
+function renderOutline(source, headings) {
+  const key = JSON.stringify(headings.map(({ level, text }) => [level, text]));
+  if (outline.source === source && outline.key === key) return;
+  outline = { source, key };
+  $('edit-toc-tree').replaceChildren(headingTree(headings));
+  renderSide();
 }
 
 function toggleSide() {
@@ -1668,6 +1721,7 @@ function clearScreen() {
   composition = null;
   searchItems = [];
   noteEditor.clear();
+  renderOutline(null, []);
   for (const id of ['karaoke-source', 'search-input']) $(id).value = '';
   for (const id of ['viewer', 'toc-tree', 'toc-menu-tree', 'karaoke-links', 'search-results', 'confirm-message']) $(id).replaceChildren();
   if ($('search-dialog').open) $('search-dialog').close();
