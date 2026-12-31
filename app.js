@@ -905,6 +905,29 @@ function indentLines(textarea, outdent) {
   }
 }
 
+// カーソルのある行、または選択した行を、隣の行と入れ替える。選択が行頭で終わるときは、その行を含めない
+function moveLines(textarea, up) {
+  const { value, selectionStart: start, selectionEnd: end } = textarea;
+  const blockStart = lineBounds(value, start)[0];
+  const blockEnd = lineBounds(value, end > start && value[end - 1] === '\n' ? end - 1 : end)[1];
+  if (up ? blockStart === 0 : blockEnd === value.length) return;
+
+  const block = value.slice(blockStart, blockEnd);
+  const [otherStart, otherEnd] = lineBounds(value, up ? blockStart - 1 : blockEnd + 1);
+  const other = value.slice(otherStart, otherEnd);
+  const shift = (other.length + 1) * (up ? -1 : 1);
+  replaceText(
+    textarea,
+    Math.min(blockStart, otherStart),
+    Math.max(blockEnd, otherEnd),
+    up ? `${block}\n${other}` : `${other}\n${block}`,
+    start + shift,
+    Math.min(end + shift, value.length),
+  );
+  const edge = (up ? blockStart : blockEnd) + shift;
+  markdownEditors.get(textarea)?.showLine(textarea.value.slice(0, edge).split('\n').length - 1);
+}
+
 function continueList(textarea) {
   const { value, selectionStart: start, selectionEnd: end } = textarea;
   if (start !== end || inCodeFence(value, start)) return false;
@@ -937,13 +960,16 @@ function toggleWrap(textarea, mark) {
   replaceText(textarea, start, end, mark + selected + mark, start + mark.length, end + mark.length);
 }
 
-// リストの続き・字下げ・太字など。メモと持ち物の編集で使う
+// リストの続き・字下げ・行の移動・太字など。メモと持ち物の編集で使う
 function markdownKeys(event) {
   if (event.isComposing || event.keyCode === 229) return;
   const mod = event.ctrlKey || event.metaKey;
   if (event.key === 'Tab' && !mod && !event.altKey) {
     event.preventDefault();
     indentLines(event.target, event.shiftKey);
+  } else if (event.altKey && !mod && !event.shiftKey && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
+    event.preventDefault();
+    moveLines(event.target, event.key === 'ArrowUp');
   } else if (event.key === 'Enter' && !event.shiftKey && !mod && !event.altKey) {
     if (continueList(event.target)) event.preventDefault();
   } else if (mod && !event.shiftKey && !event.altKey && ['b', 'i'].includes(event.key.toLowerCase())) {
@@ -1078,16 +1104,22 @@ function markdownEditor({ editor, source, lines, preview, divider, guide, toggle
     }
   };
 
-  const goToLine = (line) => {
+  // 行が見えていなければ、見える所までスクロールする
+  const showLine = (line) => {
     const row = lines.children[line];
     if (!row) return;
-    const end = shownLines.slice(0, line + 1).join('\n').length;
-    source.focus();
-    source.setSelectionRange(end, end);
     const top = row.offsetTop;
     if (top < source.scrollTop || top + row.offsetHeight > source.scrollTop + source.clientHeight) {
       source.scrollTop = top - source.clientHeight / 3;
     }
+  };
+
+  const goToLine = (line) => {
+    if (!lines.children[line]) return;
+    const end = shownLines.slice(0, line + 1).join('\n').length;
+    source.focus();
+    source.setSelectionRange(end, end);
+    showLine(line);
   };
 
   const updateGuide = () => {
@@ -1275,6 +1307,7 @@ function markdownEditor({ editor, source, lines, preview, divider, guide, toggle
   const api = {
     setPreview,
     updateGuide,
+    showLine,
     caretMoved() {
       scheduleGuide();
       followPreview({ caret: true });
