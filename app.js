@@ -1775,9 +1775,14 @@ document.addEventListener('click', (event) => {
   });
 });
 
+const IS_APPLE = /^(Mac|iP)/.test(navigator.platform);
+
 document.addEventListener('keydown', (event) => {
-  if ($('app').hidden || event.isComposing) return;
+  if ($('app').hidden) return;
   const mod = event.ctrlKey || event.metaKey;
+  // Alt+←/→ でブラウザの「戻る・進む」が働き、アプリから出てしまうのを防ぐ。Mac・iPad では単語ごとの移動なので止めない
+  if (!IS_APPLE && event.altKey && !mod && !event.shiftKey && ['ArrowLeft', 'ArrowRight'].includes(event.key)) event.preventDefault();
+  if (event.isComposing) return;
   // 配列によって「/」の位置が違うので、文字と物理キーの両方を見る
   if (mod && !event.altKey && (event.key === '/' || (event.code === 'Slash' && !event.shiftKey))) {
     event.preventDefault();
