@@ -271,7 +271,7 @@ function editStain(stain) {
       if (isNew) await run(db.from('items').insert({ id: data.id, ...row }));
       else await runOne(db.from('items').update(row).eq('id', data.id));
       itemsState.stains = [...itemsState.stains.filter((other) => other.id !== data.id), data];
-      await removeUnusedPhotos(stain);
+      removeUnusedPhotos(stain); // 片付けは待たない
       itemsState.selectedId = data.id;
       itemsState.showDetail = true;
     }, isNew ? '追加しました。' : '保存しました。');

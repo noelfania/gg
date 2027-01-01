@@ -244,18 +244,27 @@ function setEditBusy(edit, busy) {
 // 保存中は操作を止め、失敗したら入力をそのまま残す
 async function saveEdit(edit, action, message) {
   if (edit.saving) return;
+  // 変更がなければ保存せずに終える。失敗した後は DB に届いたか分からないので、もう一度保存する
+  if (!edit.failed && edit.values() === edit.initial) {
+    itemEdit = null;
+    renderItems();
+    return;
+  }
+  const closeSaving = openSaving(); // 閉じるとカーソルが元の欄に戻るよう、欄を止める前に開く
   setEditBusy(edit, true);
   renderEditStatus(edit);
   try {
     await action();
   } catch (error) {
     setEditBusy(edit, false);
+    closeSaving();
     edit.failed = true;
     renderEditStatus(edit);
     edit.editor?.updateGuide();
     toast(`保存できませんでした: ${error.message}`, { error: true });
     return;
   }
+  closeSaving();
   if (itemEdit === edit) itemEdit = null;
   sortItems();
   toast(message);
@@ -962,7 +971,7 @@ function editItem(item) {
       if (isNew) await run(db.from('items').insert({ id: data.id, ...row }));
       else await runOne(db.from('items').update(row).eq('id', data.id));
       itemsState.items = [...itemsState.items.filter((other) => other.id !== data.id), data];
-      await removeUnusedPhotos(item);
+      removeUnusedPhotos(item); // 片付けは待たない
       itemsState.selectedId = data.id;
       itemsState.showDetail = true;
       if (visibleItems().includes(data)) return;

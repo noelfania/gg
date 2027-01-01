@@ -160,6 +160,28 @@ function confirmDialog(message, { ok = 'OK', danger = false } = {}) {
   });
 }
 
+// 保存中の表示。終わるまで他の操作を止める。返す関数で閉じる
+const SAVING_SLOW_MS = 10000;
+const savingDialog = $('saving-dialog');
+
+function openSaving() {
+  $('saving-text').textContent = '保存中…';
+  $('saving-later').hidden = true;
+  savingDialog.showModal();
+  // 通信が止まっても、画面に閉じ込めない（保存は続く）
+  const slow = setTimeout(() => {
+    $('saving-text').textContent = '時間がかかっています。通信を確認してください。';
+    $('saving-later').hidden = false;
+  }, SAVING_SLOW_MS);
+  return () => {
+    clearTimeout(slow);
+    savingDialog.close();
+  };
+}
+
+savingDialog.addEventListener('cancel', (event) => event.preventDefault()); // Esc では閉じない
+$('saving-later').addEventListener('click', () => savingDialog.close());
+
 // メモの削除は、タブのタイトルを2回入力したときだけ（大切なデータを誤って消さないため）
 const sameTitle = (a, b) => [a, b].map((text) => text.normalize('NFC').replace(/\s+/g, ' ').trim()).every((text, _, all) => text && text === all[0]);
 let deleteTitle = '';
@@ -734,12 +756,20 @@ async function saveDoc(doc, { finish = false } = {}) {
   }
 
   const hadError = Boolean(doc.error);
+  const closeSaving = finish ? openSaving() : null;
   doc.saving = true;
   doc.error = '';
   renderStatus();
   const content = doc.content;
-  const { data, error } = await persist(doc, content);
+  let data = null;
+  let error = null;
+  try {
+    ({ data, error } = await persist(doc, content));
+  } catch (reason) {
+    error = reason;
+  }
   doc.saving = false;
+  closeSaving?.();
   if (!isKaraoke && !tabs.includes(doc)) return;
 
   if (error || !data) {
@@ -1848,8 +1878,9 @@ document.addEventListener('keydown', (event) => {
     if (!event.repeat && ($('delete-dialog').open || !document.querySelector('dialog[open]'))) toggleHangul();
     return;
   }
-  if (document.querySelector('dialog[open]')) return;
   const key = event.key.toLowerCase();
+  if (savingDialog.open && (key === 'escape' || (mod && ['s', 'k', 'e'].includes(key)))) event.preventDefault(); // 連打でブラウザの機能を動かさない
+  if (document.querySelector('dialog[open]')) return;
   if (mod && key === 's') {
     event.preventDefault();
     if (itemsActive) saveItemEdit();

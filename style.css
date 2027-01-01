@@ -588,6 +588,13 @@ dialog {
 dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .confirm-dialog p { margin: 0 0 16px; white-space: pre-wrap; }
+.saving-dialog { width: max-content; max-width: min(380px, 100% - 32px); }
+.saving-line { display: flex; align-items: center; gap: 12px; outline: none; }
+.saving-line p { margin: 0; }
+.saving-dialog button { display: block; margin: 16px 0 0 auto; }
+.saving-dialog button[hidden] { display: none; }
+.spinner { flex: none; width: 22px; height: 22px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .delete-dialog { width: min(440px, 100% - 32px); }
 .delete-dialog h2 { margin: 0 0 10px; font-size: 17px; }
 .delete-dialog p { overflow-wrap: anywhere; }

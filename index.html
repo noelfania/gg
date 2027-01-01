@@ -391,6 +391,14 @@
     </form>
   </dialog>
 
+  <dialog id="saving-dialog" class="saving-dialog" aria-labelledby="saving-text">
+    <div class="saving-line" tabindex="-1" autofocus>
+      <span class="spinner" aria-hidden="true"></span>
+      <p id="saving-text" role="status">保存中…</p>
+    </div>
+    <button id="saving-later" type="button" hidden>閉じて待つ</button>
+  </dialog>
+
   <dialog id="delete-dialog" class="confirm-dialog delete-dialog" aria-labelledby="delete-heading" aria-describedby="delete-message">
     <form method="dialog" autocomplete="off">
       <h2 id="delete-heading">メモを削除</h2>
