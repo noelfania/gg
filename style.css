@@ -233,12 +233,12 @@ kbd {
 .skeleton-brand { width: 66px; height: 22px; }
 .skeleton-search { width: 240px; height: var(--header-search); }
 .skeleton-icon { width: var(--header-button); height: var(--header-button); }
-.skeleton-menu { width: 88px; height: 22px; }
+.skeleton-menu { width: 64px; height: 22px; }
 .skeleton-chip { flex: none; width: 84px; height: 30px; border-radius: 999px; }
 .skeleton-thumb { aspect-ratio: 1; border-radius: 0; }
 .skeleton-plan { width: 100%; aspect-ratio: 4 / 3; }
 .skeleton-lines { display: grid; gap: 16px; }
-.skeleton-tab { width: 80px; height: 18px; }
+.skeleton-tab { width: 64px; height: 18px; }
 .skeleton-button { width: 64px; height: 28px; }
 .skeleton-status { width: 120px; height: 14px; }
 .skeleton-line { width: 72%; height: 14px; }
@@ -301,7 +301,7 @@ kbd {
 .brand .brand-mark { width: 22px; height: 22px; border-radius: 6px; font-size: 13px; }
 .header .icon-button { width: var(--header-button); height: var(--header-button); }
 .menus { display: flex; align-items: flex-end; align-self: stretch; gap: 4px; min-width: 0; margin: 0 auto 0 12px; }
-.menus button { gap: 6px; height: calc(100% - 4px); padding: 0 16px; background: none; color: var(--muted); font-size: 14px; white-space: nowrap; }
+.menus button { height: calc(100% - 4px); padding: 0 16px; background: none; color: var(--muted); font-size: 14px; white-space: nowrap; }
 .menus button:not([aria-current]):hover { background: linear-gradient(var(--surface-2), var(--surface-2)) no-repeat 0 0 / 100% calc(100% - var(--tab-line)); color: var(--text); }
 .menus button[aria-current] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 
@@ -369,7 +369,6 @@ kbd {
 .tab:not([aria-selected="true"]):hover { background: linear-gradient(var(--surface), var(--surface)) no-repeat 0 0 / 100% calc(100% - var(--tab-line)); color: var(--text); }
 .tab[aria-selected="true"] { border-color: var(--accent); background: var(--surface); color: var(--text); font-weight: 700; }
 .tab.dirty::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
-.tab-icon { font-size: 14px; }
 .tab.karaoke-tab { color: var(--karaoke); }
 .karaoke-tab.dirty::after { background: currentColor; }
 
@@ -670,11 +669,11 @@ dialog::backdrop { background: rgb(10 12 16 / .45); backdrop-filter: blur(2px); 
   .add-tab { width: 34px; height: 32px; }
   .loading-menus { margin-left: 0; }
   .skeleton-brand { width: 22px; }
-  .skeleton-menu { width: 56px; }
+  .skeleton-menu { width: 44px; }
   .skeleton-search { width: 36px; }
   .brand-name { display: none; }
   .menus { margin-left: 0; }
-  .menus button { gap: 3px; padding: 0 7px; font-size: 12.5px; }
+  .menus button { padding: 0 7px; font-size: 12.5px; }
   .search-trigger { width: auto; padding: 0 9px; }
   .search-trigger .search-label, .search-trigger kbd { display: none; }
   /* 入力欄とプレビューは「プレビュー」ボタンで切り替え、1つだけを画面いっぱいに出す */

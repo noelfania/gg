@@ -115,13 +115,13 @@ function renderStainDetail(detail) {
   }
 
   if (stain.why) {
-    const box = infoBox(isClothes ? '🔬 なぜこう洗う？' : '🔬 なぜ落ちる？');
+    const box = infoBox(isClothes ? 'なぜこう洗う？' : 'なぜ落ちる？');
     box.append(el('p', 'stain-why', stain.why));
     detail.append(box);
   }
 
   if (stain.avoid?.length) {
-    const box = infoBox('⚠️ やってはいけないこと');
+    const box = infoBox('やってはいけないこと');
     box.classList.add('stain-avoid');
     const list = el('ul');
     for (const line of stain.avoid) list.append(el('li', null, line));

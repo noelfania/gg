@@ -1611,9 +1611,9 @@ async function openSearchDoc(doc) {
 // 種類ごとの結果。今見ているメニューのものを先に出す
 function searchGroups(words) {
   const groups = {
-    memo: [searchDocs('📝 メモ', [...tabs].reverse().map((tab) => ({ doc: tab, name: tabTitle(tab.content) })), words)],
+    memo: [searchDocs('メモ', [...tabs].reverse().map((tab) => ({ doc: tab, name: tabTitle(tab.content) })), words)],
     home: words.length ? window.searchHome?.(words) || [] : [],
-    fun: [searchDocs('🎮 エンタメ', [{ doc: karaoke, name: '🎤 노래방' }], words), ...(words.length ? window.searchRecipes?.(words) || [] : [])],
+    fun: [searchDocs('エンタメ', [{ doc: karaoke, name: '노래방' }], words), ...(words.length ? window.searchRecipes?.(words) || [] : [])],
   };
   const menu = activeMenu();
   return [menu, ...Object.keys(groups).filter((name) => name !== menu)].flatMap((name) => groups[name]);

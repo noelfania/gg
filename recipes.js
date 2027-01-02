@@ -72,7 +72,7 @@ const recipeText = (recipe) => [
 
 // 検索の窓（app.js）に出すレシピの結果。名前に合うものを上に出す
 function searchRecipes(words) {
-  const title = '🍳 요리 레시피';
+  const title = '요리 레시피';
   if (itemsState.error) return [{ title, rows: [], note: `読み込めませんでした: ${itemsState.error}` }];
   if (!itemsState.listed) return [{ title, rows: [], note: '読み込み中…' }];
   const inName = (recipe) => hasWords(itemName(recipe), words);
@@ -249,7 +249,7 @@ function renderRecipeDetail(detail) {
 
   const tips = recipeList(recipe.tips);
   if (tips.length) {
-    const box = infoBox('💡 팁');
+    const box = infoBox('팁');
     const list = el('ul', 'recipe-tips');
     for (const tip of tips) list.append(el('li', null, tip));
     box.append(list);

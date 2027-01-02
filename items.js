@@ -329,8 +329,8 @@ function loadHome() {
 
 // 検索の窓に出す、よごれ・持ち物・サイズの結果。開いているページのものを先に、名前に合うものを上に出す
 function searchHome(words) {
-  if (itemsState.error) return [{ title: '🏠 家', rows: [], note: `読み込めませんでした: ${itemsState.error}` }];
-  if (!itemsState.listed) return [{ title: '🏠 家', rows: [], note: '読み込み中…' }];
+  if (itemsState.error) return [{ title: '家', rows: [], note: `読み込めませんでした: ${itemsState.error}` }];
+  if (!itemsState.listed) return [{ title: '家', rows: [], note: '読み込み中…' }];
   const byName = (rows, name) => {
     const inName = (row) => hasWords(name(row), words);
     return [...rows.filter(inName), ...rows.filter((row) => !inName(row))];
@@ -359,9 +359,9 @@ function searchHome(words) {
     open: () => openHome(() => openSize(row.id)),
   }));
   const groups = [
-    ['stains-tab', { title: '🧽 よごれ', rows: stains }],
-    ['items-tab', { title: '🏠 持ち物', rows: items, note: itemsState.loaded ? '' : '説明を読み込み中…' }],
-    ['sizes-tab', { title: '👕 サイズ', rows: sizes }],
+    ['stains-tab', { title: 'よごれ', rows: stains }],
+    ['items-tab', { title: '持ち物', rows: items, note: itemsState.loaded ? '' : '説明を読み込み中…' }],
+    ['sizes-tab', { title: 'サイズ', rows: sizes }],
   ];
   const isOpen = ([page]) => itemsActive && page === activeItemPage();
   return [...groups.filter(isOpen), ...groups.filter((group) => !isOpen(group))].map(([, group]) => group);
@@ -427,7 +427,7 @@ function renderItemCats() {
     back.title = '間取りに戻る';
     back.setAttribute('role', 'tab');
     back.setAttribute('aria-selected', 'true');
-    back.append(el('span', null, `🗺️ ${room.name}`), el('span', 'chip-count', String(visibleItems().length)));
+    back.append(el('span', null, `← ${room.name}`), el('span', 'chip-count', String(visibleItems().length)));
     box.append(back);
   }
   const chip = (value, label, count) => {
@@ -497,8 +497,6 @@ function emptyListMessage() {
   return '該当する物がありません。';
 }
 
-const tipCount = (item) => (item.body?.match(/^#{1,6}\s+💡/gmu) || []).length;
-
 function itemTile(item) {
   const tile = actionButton('', () => selectItem(item.id, true), 'item-tile');
   tile.dataset.id = item.id;
@@ -508,7 +506,7 @@ function itemTile(item) {
   tile.append(stain ? stainImage(item, 'item-thumb stain-thumb') : photoImage(item, itemName(item), 'item-thumb'));
   const text = el('span', 'item-tile-text');
   text.append(el('span', 'item-tile-name', itemName(item)));
-  if (!stain && !isRecipeId(item.id)) text.append(el('span', 'item-tile-brand', [item.brand, tipCount(item) ? `💡${tipCount(item)}` : ''].filter(Boolean).join(' · ')));
+  if (!stain && !isRecipeId(item.id)) text.append(el('span', 'item-tile-brand', item.brand || ''));
   tile.append(text);
   return tile;
 }
@@ -708,7 +706,7 @@ function itemToMarkdown(item) {
     const source = tip.image_source && !isWebUrl(tip.image_source) ? `（${tip.image_source}）` : '';
     const url = isPhotoId(tip.photo_id) ? `photo:${tip.photo_id}` : tip.image_url;
     parts.push([
-      `## 💡 ${escapeMarkdown(tip.situation || '').replace(/\\?\n/g, ' ')}`,
+      `## ${escapeMarkdown(tip.situation || '').replace(/\\?\n/g, ' ')}`,
       (tip.how || '').trim(),
       hasPhoto(tip) && `![${escapeMarkdown((tip.image_caption || '写真') + source)}](${url})`,
     ].filter(Boolean).join('\n\n'));
@@ -749,7 +747,7 @@ const ITEM_TEMPLATE = `- ブランド:
 
 ## お手入れ
 
-## 💡 こんなとき
+## こんなとき
 
 ## 仕様
 
@@ -881,7 +879,7 @@ function replaceField(entries) {
   };
   entries.forEach(add);
   node.append(
-    el('summary', null, '🔄 交換の時期'),
+    el('summary', null, '交換の時期'),
     el('p', 'form-hint', '7日前から、画面の一番上でお知らせします'),
     list,
     actionButton('＋ 追加', () => add({}).fields.name.focus()),
@@ -1069,7 +1067,7 @@ const dueItems = () => ReplaceCycle.due(itemsState.listed ? itemsState.items : n
 // 上に出すお知らせ。交換の時期（急ぐ順）の後に、メモのバックアップ（backup.js）
 const notices = () => [
   ...dueItems().map(({ item, entry, next, days }) => ({
-    text: `🔔 ${itemName(item)}の${entry.name}：${ReplaceCycle.daysText(days)}（${shortDate(next)}）`,
+    text: `${itemName(item)}の${entry.name}：${ReplaceCycle.daysText(days)}（${shortDate(next)}）`,
     late: days < 0,
     done: '交換した',
     disabled: noticeBusy || itemsState.loading, // 読んでいる途中に変えると、古い内容に戻って見える
@@ -1149,7 +1147,7 @@ async function markReplaced(item, entry) {
 }
 
 function replaceBox(item) {
-  const box = infoBox('🔄 交換の時期');
+  const box = infoBox('交換の時期');
   box.classList.add('replace-box');
   for (const entry of item.replace) {
     const next = ReplaceCycle.nextDate(entry);

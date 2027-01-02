@@ -35,12 +35,12 @@ function backupNotices() {
   if (!backupState || ![karaoke, ...tabs].some((doc) => doc.noteId)) return [];
   const { last } = backupState;
   if (last && ReplaceCycle.daysLeft({ ...BACKUP_CYCLE, last }, today()) > 0) return [];
-  const text = last ? `💾 メモをバックアップする時期です（前回 ${last.replaceAll('-', '/')}）` : '💾 メモをまだバックアップしていません';
+  const text = last ? `メモをバックアップする時期です（前回 ${last.replaceAll('-', '/')}）` : 'メモをまだバックアップしていません';
   return [{ text, late: false, done: 'バックアップ', disabled: false, onOpen: openBackup, onDone: openBackup }];
 }
 
 const isKaraokeNote = (note) => note.content.startsWith(KARAOKE_PREFIX);
-const backupTitle = (note) => (isKaraokeNote(note) ? '🎤 노래방' : tabTitle(note.content));
+const backupTitle = (note) => (isKaraokeNote(note) ? '노래방' : tabTitle(note.content));
 
 // 各メモの前に、id と日時を書いた目印（表示されないコメント）を付ける。本文は変えない
 function backupText(notes, date) {
